@@ -1,5 +1,7 @@
 # mcp-a2a-bridge
 
+[![PyPI version](https://img.shields.io/pypi/v/a2a-mcp-bridge.svg)](https://pypi.org/project/a2a-mcp-bridge/)
+
 An MCP server that lets coding agents — GitHub Copilot CLI, Claude Code, Codex,
 and Hermes — call remote [A2A](https://a2a-protocol.org) agents and local
 [ACP](https://agentclientprotocol.com) agents. An optional dashboard shows
