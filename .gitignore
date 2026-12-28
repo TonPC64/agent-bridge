@@ -5,6 +5,7 @@ dist/
 .pytest_cache/
 .worktrees/
 # Agent planning/tool artifacts
+.zvec-grep/
 .superpowers/
 **/superpowers/
 dashboard/node_modules/

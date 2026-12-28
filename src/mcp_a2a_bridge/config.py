@@ -29,6 +29,7 @@ class AgentEntry:
     project: str | None = None
     capabilities: tuple[str, ...] = ()
     usd_per_million: dict[str, float] | None = None
+    command: tuple[str, ...] = field(default=(), repr=False)
 
     @property
     def is_acp(self) -> bool:
@@ -109,6 +110,22 @@ def load_registry(path: Path) -> Registry:
             if not isinstance(cwd, str) or not Path(cwd).expanduser().is_absolute() or headers:
                 raise ConfigError(f'ACP agent "{name}" requires an absolute cwd and no headers')
 
+        command = ()
+        if url.rstrip("/") == "acp://custom":
+            argv = spec.get("command")
+            if not isinstance(argv, list) or not argv or not all(
+                isinstance(arg, str) and "\0" not in arg for arg in argv
+            ):
+                raise ConfigError(f'ACP agent "{name}" requires a command array of strings')
+            executable = Path(argv[0])
+            if argv[0].startswith("~/"):
+                executable = executable.expanduser()
+            if not executable.is_absolute():
+                raise ConfigError(f'ACP agent "{name}" requires an absolute command executable')
+            command = (str(executable), *argv[1:])
+        elif "command" in spec:
+            raise ConfigError(f'Agent "{name}" can only specify command with acp://custom')
+
         agents[name] = AgentEntry(
             name=name,
             url=url.rstrip("/"),
@@ -120,6 +137,7 @@ def load_registry(path: Path) -> Registry:
             project=project,
             capabilities=tuple(roles),
             usd_per_million=rates,
+            command=command,
         )
 
     return Registry(path=path, agents=agents)

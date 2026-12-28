@@ -1,6 +1,7 @@
 import asyncio
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -273,3 +274,60 @@ def test_adapter_executable(adapter, command, monkeypatch, tmp_path):
     monkeypatch.setattr(acp_client.shutil, "which", lambda name: str(tmp_path / name))
     entry = AgentEntry("local", f"acp://{adapter}", cwd=str(tmp_path))
     assert acp_client._command(entry) == (str(tmp_path / command),)
+
+
+@pytest.mark.parametrize("command", [None, [], "python", ["python"], ["/bin/sh", 3], ["/bin/sh", "\0"]])
+def test_custom_command_validation(tmp_path, monkeypatch, command):
+    path = tmp_path / "agents.json"
+    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    spec = {"url": "acp://custom", "cwd": str(tmp_path), "command": command}
+    path.write_text(json.dumps({"agents": {"test": spec}}))
+    with pytest.raises(ConfigError, match="command"):
+        load_registry(path)
+
+
+def test_custom_command_only_in_trusted_custom_entries(tmp_path, monkeypatch):
+    path = tmp_path / ".a2a-agents.json"
+    spec = {"url": "acp://custom", "cwd": str(tmp_path), "command": [sys.executable]}
+    path.write_text(json.dumps({"agents": {"test": spec}}))
+    monkeypatch.delenv("A2A_BRIDGE_CONFIG", raising=False)
+    with pytest.raises(ConfigError, match="trusted"):
+        load_registry(path)
+    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    for url in ("acp://copilot", "http://localhost"):
+        spec["url"] = url
+        path.write_text(json.dumps({"agents": {"test": spec}}))
+        with pytest.raises(ConfigError, match="acp://custom"):
+            load_registry(path)
+
+
+async def test_custom_examples_over_stdio(bridge, tmp_path):
+    call, activity, registry = bridge
+    root = Path(__file__).resolve().parents[1]
+    data = json.loads((root / "examples/acp/agents.example.json").read_text())
+    for spec in data["agents"].values():
+        spec["cwd"] = str(root)
+        if "command" in spec:
+            spec["command"][0] = sys.executable
+    data["agents"]["missing"] = {
+        "url": "acp://custom", "cwd": str(tmp_path),
+        "command": [str(tmp_path / "missing-cli"), "private-arg"],
+    }
+    registry.config_path.write_text(json.dumps(data))
+    registry.refresh_from_disk()
+    agents = (await call("list_agents"))["agents"]
+    assert {a["name"] for a in agents if a["reachable"]} == {"echo", "coding"}
+    assert "private-arg" not in str(agents) and "missing-cli" not in str(agents)
+    with pytest.raises(ValueError, match="trusted"):
+        await registry.add("echo", "http://localhost", None, True)
+    echo = await call(agent="echo", message="Hello ACP!")
+    assert echo["text"] == "Hello ACP!" and echo["state"] == "completed"
+    for decision in ("reject_once", "allow_once"):
+        request = await call(agent="coding", message="List definitions")
+        assert request["state"] == "input_required" and "config.py" in request["text"]
+        result = await call(agent="coding", task_id=request["task_id"], message=decision)
+        assert result["state"] == "completed"
+        assert result["text"].startswith("config.py — ")
+        assert ("load_registry" in result["text"]) == (decision == "allow_once")
+        events = {step["event"] for step in (await activity.list())[0].details["timeline"]}
+        assert {"plan", "tool_call", "input_required", "tool_call_update", "agent_message_chunk"} <= events

@@ -128,6 +128,10 @@ writes to the resolved registry file.
 
 ### Connect local coding agents via ACP
 
+Try the [echo and coding examples](https://github.com/TonPC64/mcp-a2a-bridge/tree/main/examples/acp)
+without an API key. The walkthrough shows how to run a custom stdio agent
+with `acp://custom`, stream replies and review a one-time permission request.
+
 Install and sign in to the CLI you want to use. From the checkout, run
 `uv pip install -e ".[acp]"` or `uv pip install -e ".[acp,dashboard]"` for
 the dashboard too. Use that environment's bridge executable in your MCP host.
