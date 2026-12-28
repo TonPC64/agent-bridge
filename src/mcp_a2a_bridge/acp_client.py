@@ -28,13 +28,18 @@ COMMANDS = {
 
 
 def _command(entry: AgentEntry) -> tuple[str, ...]:
-    if entry.url not in COMMANDS:
-        raise ValueError(f"Expected one of {list(COMMANDS)}")
+    command = entry.command if entry.url == "acp://custom" else COMMANDS.get(entry.url)
+    if not command:
+        raise ValueError(f"Expected one of {[*COMMANDS, 'acp://custom']}")
     if find_spec("acp") is None:
         raise RuntimeError("Install a2a-mcp-bridge[acp] to use local agents")
     if not entry.cwd or not Path(entry.cwd).expanduser().is_dir():
         raise ValueError("ACP working directory is missing")
-    name, *args = COMMANDS[entry.url]
+    name, *args = command
+    if entry.url == "acp://custom":
+        if not Path(name).is_absolute() or not shutil.which(name):
+            raise RuntimeError("Custom ACP executable missing or not executable")
+        return command
     executable = shutil.which(name) or shutil.which(name, path=str(Path.home() / ".local/bin"))
     if not executable or not Path(executable).is_absolute():
         raise RuntimeError(f"Cannot find {name} on PATH")
@@ -45,7 +50,10 @@ def local_card(entry: AgentEntry) -> AgentCard:
     _command(entry)
     return AgentCard(
         name=entry.name,
-        description=f"Local {COMMANDS[entry.url][0]} coding agent via ACP",
+        description=(
+            "Custom local ACP agent" if entry.url == "acp://custom"
+            else f"Local {COMMANDS[entry.url][0]} coding agent via ACP"
+        ),
         version="1",
         capabilities={"streaming": True},
         default_input_modes=["text/plain"],
