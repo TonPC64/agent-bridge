@@ -7,8 +7,8 @@ export const mockAgents: Agent[] = [
   { name: "Release coordinator", provider: "Claude", configured_url: "https://release.example.test", reachable: true, description: "Coordinates staged releases and rollback checks.", version: "2.4.1", streaming: true, instructions: { path: "docs/agents/release_coordinator.md", text: "# Release coordinator\n\nCoordinates staged releases.\n\n## System prompt\n\nValidate the checklist, name a rollback owner, and hand the build to the build runner. Never deploy without an explicit approval." }, input_modes: ["text"], output_modes: ["text"], skills: [{ id: "release-plan", name: "Release planning", description: "", tags: [], examples: [] }] },
   { name: "Code reviewer", provider: "Claude", configured_url: "https://review.example.test", reachable: true, description: "Reviews changes for correctness and regressions.", version: "1.8.0", streaming: true, instructions: { path: "docs/agents/code_reviewer.md", text: "# Code reviewer\n\nModel: claude-opus-5-5[1m], effort high.\n\n## Review budget\n\nInspect the PR metadata, the diff, and only directly affected files and tests. Return the review as soon as the diff is understood." }, input_modes: ["text"], output_modes: ["text"], skills: [{ id: "review", name: "Code review", description: "", tags: [], examples: [] }] },
   { name: "Build runner", provider: "Codex", configured_url: "https://build.example.test", reachable: true, description: "Runs checks and reports build artifacts.", version: "3.1.2", streaming: false, input_modes: ["text"], output_modes: ["text"], skills: [] },
-  { name: "Incident analyst", provider: "Copilot", configured_url: "https://incident.example.test", reachable: false, description: "Investigates production signals.", error: "Last health check timed out", skills: [{ id: "triage", name: "Incident triage", description: "", tags: [], examples: [] }] },
-  { name: "Docs writer", provider: "Antigravity", configured_url: "https://docs.example.test", reachable: true, enabled: false, description: "Drafts and updates documentation. Switched off in this demo.", version: "0.9.0", streaming: true, input_modes: ["text"], output_modes: ["text"], skills: [{ id: "docs", name: "Documentation", description: "", tags: [], examples: [] }] },
+  { name: "Incident analyst", provider: "Copilot", protocol: "acp", configured_url: "acp://copilot", reachable: false, description: "Investigates production signals.", error: "Cannot find copilot on PATH", skills: [{ id: "triage", name: "Incident triage", description: "", tags: [], examples: [] }] },
+  { name: "Docs writer", provider: "Antigravity", protocol: "acp", configured_url: "acp://agy", reachable: true, enabled: false, description: "Drafts and updates documentation. Switched off in this demo.", version: "0.9.0", streaming: true, input_modes: ["text"], output_modes: ["text"], skills: [{ id: "docs", name: "Documentation", description: "", tags: [], examples: [] }] },
 ];
 
 const messages = [
@@ -37,6 +37,16 @@ export const mockTasks: TaskActivity[] = Array.from({ length: 28 }, (_, index) =
     usage: states[index % states.length] === "completed"
       ? { input_tokens: 1200 + offset, output_tokens: 384, total_tokens: 1584 + offset }
       : undefined,
+    details: {
+      project: index % 2 ? "Dashboard" : "Bridge",
+      estimated_usd: states[index % states.length] === "completed" ? (1200 + offset + 384 * 4) / 1e6 : undefined,
+      timeline: [
+        { at: now - offset - 45, event: "started", text: "Dispatched to agent." },
+        { at: now - offset - 35, event: "plan", text: "Check the release criteria" },
+        { at: now - offset - 20, event: "tool_call", text: "Read checklist (completed)" },
+        { at: now - offset, event: states[index % states.length], text: messages[index % messages.length] },
+      ],
+    },
     created_at: now - offset - 45,
     updated_at: now - offset,
   };

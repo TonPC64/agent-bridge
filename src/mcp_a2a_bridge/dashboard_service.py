@@ -83,9 +83,7 @@ def build_poll_task(
                     if registry.reload(load_registry(config_path)):
                         if agent_aliases is not None:
                             agent_aliases.clear()
-                            agent_aliases.update(
-                                {registry.entry(name).url: name for name in registry.names()}
-                            )
+                            agent_aliases.update(registry.http_aliases())
                         await registry.resolve_all()
 
             rows = merge_task_activity(
@@ -106,6 +104,7 @@ def build_poll_task(
                     created_at=row["created_at"],
                     updated_at=row["updated_at"],
                     usage=row.get("usage"),
+                    details=row.get("details"),
                     source=row.get(
                         "source",
                         row["agent"]
@@ -165,10 +164,10 @@ def main() -> None:
 
     store = SQLiteActivityStore(resolve_activity_db_path())
     activity = ActivityLog()
-    app = build_dashboard_app(registry, activity, bearer_token=bearer_token)
+    app = build_dashboard_app(registry, activity, bearer_token=bearer_token, store=store)
 
     async def _serve() -> None:
-        aliases = {registry.entry(name).url: name for name in registry.names()}
+        aliases = registry.http_aliases()
         poll_once = build_poll_task(
             store,
             activity,

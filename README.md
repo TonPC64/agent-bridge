@@ -1,8 +1,9 @@
 # mcp-a2a-bridge
 
 An MCP server that lets coding agents — GitHub Copilot CLI, Claude Code, Codex,
-and Hermes — call remote [A2A](https://a2a-protocol.org) agents. It also
-includes an optional read-only activity dashboard.
+and Hermes — call remote [A2A](https://a2a-protocol.org) agents and local
+[ACP](https://agentclientprotocol.com) agents. An optional dashboard shows
+agent status and task activity.
 
 Repository: https://github.com/TonPC64/mcp-a2a-bridge
 
@@ -123,6 +124,102 @@ For a host that starts the MCP command outside the repository, set
 can also add a verified agent at runtime with `a2a_add_agent` (see [Adding a new agent](docs/adding-an-agent.md)); by default it
 writes to the resolved registry file.
 
+### Connect local coding agents via ACP
+
+Install and sign in to the CLI you want to use. From the checkout, run
+`uv pip install -e ".[acp]"` or `uv pip install -e ".[acp,dashboard]"` for
+the dashboard too. Use that environment's bridge executable in your MCP host.
+
+Copilot and Antigravity provide their own ACP commands. For Codex or
+Claude Code, install the adapter you need and put its executable on the
+MCP host's PATH.
+
+```sh
+npm install -g @agentclientprotocol/codex-acp
+npm install -g @agentclientprotocol/claude-agent-acp
+```
+
+Add entries to `~/.config/a2a-bridge/agents.json` or set `A2A_BRIDGE_CONFIG`
+to a trusted registry in both the bridge and dashboard environments. Replace
+`~/projects/example` with the project directory. Keep existing HTTP agents
+in the same `agents` object.
+
+```json
+{
+  "agents": {
+    "copilot_local": {"url": "acp://copilot", "cwd": "~/projects/example"},
+    "agy_local": {"url": "acp://agy", "cwd": "~/projects/example"},
+    "codex_local": {"url": "acp://codex", "cwd": "~/projects/example"},
+    "reviewer": {
+      "url": "acp://claude",
+      "cwd": "~/projects/example",
+      "project": "example",
+      "capabilities": ["review"],
+      "usd_per_million": {"input": 3, "output": 15}
+    }
+  }
+}
+```
+
+Restart the bridge and dashboard. The **ACP** badge identifies local agents.
+For these entries, `a2a_list_agents` checks the SDK, CLI and directory. The
+first message starts `copilot --acp`, `agy acp --disable-telemetry`,
+`codex-acp` or `claude-agent-acp` over
+stdio. The CLI runs with your account's access to files and services. Only
+use trusted MCP clients and workspaces. The bridge rejects ACP entries in
+automatically discovered project files and through `a2a_add_agent`.
+
+* Call `a2a_send_message` with an agent name and message. Omit `provider`.
+  Pass the returned `context_id` for a follow-up after completion. Each turn
+  has its own task ID. The bridge keeps up to eight sessions, closes them
+  after ten idle minutes, and forgets them on restart.
+* By default, for `input_required`, show the action to the user. Send `allow_once` only
+  after explicit approval, or `reject_once`, with the same `task_id`.
+  The MCP client is responsible for obtaining that decision. The bridge
+  never selects a permanent permission.
+* Poll or cancel through the same bridge process. Canceling a turn closes
+  its session. Turns have a 30-minute limit including permission waits.
+* The dashboard shows plan steps, tool titles and replies. It sums ACP
+  `token_usage` updates for each turn. Agents that only report context
+  size or cumulative session usage show **Tokens not reported**.
+
+### Review ACP permissions on the dashboard
+
+Set a strong `A2A_BRIDGE_DASHBOARD_TOKEN` on the **dashboard** and enable
+`A2A_BRIDGE_DASHBOARD=1` and `A2A_BRIDGE_ACP_CONTROLS=1` on the **bridge**.
+Restart both using the same private activity database. Keep the dashboard
+on loopback or use TLS and restricted network access. Anyone with the token
+or write access to this database can authorize actions. Only share these
+with trusted operators.
+
+Sign in to see open sessions. Inspect the agent, task and requested tool
+title before choosing **Allow once** or **Reject once**. Reject unclear
+requests. **Close session** stops the local process and cancels active work.
+The first valid decision wins. Controls expire after 15 seconds without a
+bridge heartbeat. With this mode on, the bridge refuses permission replies
+over MCP, including when the dashboard is unavailable. A dashboard without
+a configured token cannot list sessions or submit decisions.
+
+### Route a task or run a workflow
+
+For either HTTP or ACP entries, set `capabilities` explicitly in your trusted
+registry to opt into routing. For example, call
+`a2a_route_message(capability="review", project="example", message="Review the diff")`.
+The bridge matches the exact capability and project. Omitting the project selects
+only agents without a project. It checks enabled agents by ascending sum of
+input and output rates, with unpriced agents last and ties sorted by name.
+Availability means an accessible agent card or a local CLI and workspace.
+Login or model calls can still fail. The bridge never retries a dispatched
+prompt on another agent. Use the returned `agent` for follow-ups.
+
+Call `a2a_run_workflow(agents=["planner", "developer", "reviewer"], message="Fix the failing tests")`
+with 2–8 configured names. Each step receives the original goal and the
+previous reply as untrusted data. Only choose agents you trust with both.
+The workflow stops on failure, rejection or cancellation. The default wait
+is 60 seconds per step. If a `workflow_id` is returned, resolve any outstanding
+input request, then call `a2a_run_workflow(workflow_id=...)` on the same bridge
+to poll and continue. The bridge retains the latest 32 paused workflows in memory.
+
 ### Register the MCP server
 
 Each host should start the same local checkout command:
@@ -207,17 +304,20 @@ configuration.
 | `a2a_get_task` | Poll a task started earlier |
 | `a2a_cancel_task` | Cancel a running task |
 | `a2a_add_agent` | Register an agent by URL |
+| `a2a_route_message` | Pick an available agent by capability, project and configured rates |
+| `a2a_manage_sessions` | List local sessions or stop one with `close_context_id`. Resume via `a2a_send_message(context_id=...)` |
+| `a2a_run_workflow` | Run an ordered list of agents or resume a paused workflow |
 
 `a2a_send_message` waits up to `timeout_s` (60 seconds by default). If a task
 is still running, it returns `done: false` with a `task_id`; poll it with
 `a2a_get_task`. If an agent returns `state: "input_required"`, call
-`a2a_send_message` again with the same `task_id`.
+`a2a_send_message` again with the same `task_id` unless the request directs you to the dashboard.
 
 ## Dashboard
 
 The optional standalone dashboard shows configured agents, their
 status/skills, and live task activity from bridge processes on the same
-machine. It is read-only: it never sends messages to agents.
+machine. Operators can toggle agents and optionally review ACP requests.
 
 Install the `dashboard` profile and build the assets before starting it:
 
@@ -251,6 +351,19 @@ available. Repeated updates replace the previous count for that task. On an
 existing installation, rebuild the dashboard and restart the dashboard,
 bridge, and updated agents. Keep `A2A_BRIDGE_DASHBOARD=1` enabled on the bridge.
 
+**Usage and cost** groups recent tasks by handling agent, project or local
+creation day within the selected period and agent filter. Supply your own
+`usd_per_million` rates. The example prices above are illustrative.
+Estimates use reported input and output counts at the configured rates
+when both counts are available. Cache discounts, subscriptions and tiered
+pricing may change actual charges. Check the reported and priced task
+counts for gaps. The dashboard is limited to retained task records.
+
+Open task details for a live timeline of the latest 32 events. It groups
+consecutive reply chunks and keeps up to 240 characters per preview.
+Plan text, tool titles and replies may contain sensitive content. Protect
+the activity database and the dashboard accordingly.
+
 ### Frontend mock data
 
 To run the dashboard UI without the Python service or SSE, use the opt-in mock
@@ -282,6 +395,7 @@ Each MCP host (Claude, Hermes, Codex) can set `A2A_BRIDGE_CLIENT_NAME` to its ow
 |---|---|---|
 | `A2A_BRIDGE_CONFIG` | — | Absolute path to the agents JSON registry |
 | `A2A_BRIDGE_DASHBOARD` | unset (off) | Set to `1` to persist this bridge process's activity |
+| `A2A_BRIDGE_ACP_CONTROLS` | unset (off) | Set to `1` on the bridge for authenticated dashboard session controls |
 | `A2A_BRIDGE_ACTIVITY_DB` | `~/.config/a2a-bridge/activity.sqlite3` | Shared SQLite activity database |
 | `A2A_BRIDGE_ACTIVITY_SOURCE` | `remote` | Source label for activity written by compatible processes |
 | `A2A_BRIDGE_CLIENT_NAME` | `mcp-a2a-bridge` | Label this bridge sends as X-A2A-Source and records as the source of its own activity. |

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import time
 from pathlib import Path
 
 from mcp_a2a_bridge.usage import token_usage
@@ -53,11 +54,19 @@ class SQLiteActivityStore:
                 )
                 """
             )
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS acp_controls (
+                    context_id TEXT PRIMARY KEY, request_id TEXT UNIQUE, agent TEXT,
+                    task_id TEXT, state TEXT, title TEXT, expires REAL, decision TEXT
+                )
+            """)
             connection.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in connection.execute("PRAGMA table_info(activity)")}
             for name in ("source", "destination"):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE activity ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+            if "details" not in columns:
+                connection.execute("ALTER TABLE activity ADD COLUMN details TEXT")
             if "usage" not in columns:
                 connection.execute("ALTER TABLE activity ADD COLUMN usage TEXT")
             connection.commit()
@@ -71,6 +80,49 @@ class SQLiteActivityStore:
         # (see ActivityLog.record()), fail fast instead.
         connection.execute("PRAGMA busy_timeout=1000")
         return connection
+
+    def heartbeat(self, context_id, request_id, agent, task_id, state, title) -> None:
+        # A new request ID invalidates every button from the previous state.
+        with self._connect() as db:
+            now = time.time()
+            db.execute("DELETE FROM acp_controls WHERE expires <= ?", (now,))
+            db.execute("""
+                INSERT INTO acp_controls VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+                ON CONFLICT(context_id) DO UPDATE SET
+                    decision=CASE WHEN request_id=excluded.request_id THEN decision END,
+                    request_id=excluded.request_id, task_id=excluded.task_id, state=excluded.state,
+                    title=excluded.title, expires=excluded.expires
+            """, (context_id, request_id, agent, task_id, state, title, now + 15))
+
+    def controls(self) -> list[dict]:
+        with self._connect() as db:
+            db.row_factory = sqlite3.Row
+            return [dict(row) for row in db.execute("""
+                SELECT context_id, request_id, agent, task_id, state, title, decision IS NOT NULL AS pending
+                FROM acp_controls WHERE expires > ? ORDER BY agent, context_id
+            """, (time.time(),))]
+
+    def decide(self, request_id: str, decision: str) -> bool:
+        if decision not in {"allow_once", "reject_once", "close"}:
+            return False
+        with self._connect() as db:
+            return db.execute("""
+                UPDATE acp_controls SET decision=?
+                WHERE request_id=? AND expires > ? AND decision IS NULL
+                  AND (?='close' OR state='input_required')
+            """, (decision, request_id, time.time(), decision)).rowcount == 1
+
+    def decision(self, request_id: str) -> str | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT decision FROM acp_controls WHERE request_id=? AND expires > ?",
+                (request_id, time.time()),
+            ).fetchone()
+            return row[0] if row else None
+
+    def drop_control(self, context_id: str) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM acp_controls WHERE context_id=?", (context_id,))
 
     def _evict(self, connection: sqlite3.Connection) -> None:
         connection.execute(
@@ -88,11 +140,12 @@ class SQLiteActivityStore:
         entry = {"source": "", "destination": "", **entry}
         usage = token_usage(entry.get("usage"))
         entry["usage"] = json.dumps(usage) if usage else None
+        entry["details"] = json.dumps(entry["details"]) if entry.get("details") else None
         with self._connect() as connection:
             connection.execute(
                 """
-                INSERT INTO activity(id, agent, source, destination, kind, state, text, created_at, updated_at, usage)
-                VALUES (:id, :agent, :source, :destination, :kind, :state, :text, :created_at, :updated_at, :usage)
+                INSERT INTO activity(id, agent, source, destination, kind, state, text, created_at, updated_at, usage, details)
+                VALUES (:id, :agent, :source, :destination, :kind, :state, :text, :created_at, :updated_at, :usage, :details)
                 ON CONFLICT(id) DO UPDATE SET
                     agent=excluded.agent,
                     source=excluded.source,
@@ -100,6 +153,7 @@ class SQLiteActivityStore:
                     kind=excluded.kind,
                     state=excluded.state,
                     text=excluded.text,
+                    details=COALESCE(excluded.details, activity.details),
                     usage=COALESCE(excluded.usage, activity.usage),
                     updated_at=excluded.updated_at
                 """,
@@ -111,7 +165,7 @@ class SQLiteActivityStore:
     def get(self, entry_id: str) -> dict | None:
         with self._connect() as connection:
             row = connection.execute(
-                "SELECT id, agent, source, destination, kind, state, text, created_at, updated_at, usage "
+                "SELECT id, agent, source, destination, kind, state, text, created_at, updated_at, usage, details "
                 "FROM activity WHERE id = ?",
                 (entry_id,),
             ).fetchone()
@@ -122,7 +176,7 @@ class SQLiteActivityStore:
     def list(self) -> list[dict]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT id, agent, source, destination, kind, state, text, created_at, updated_at, usage "
+                "SELECT id, agent, source, destination, kind, state, text, created_at, updated_at, usage, details "
                 "FROM activity ORDER BY updated_at DESC"
             ).fetchall()
         return [self._row_to_dict(row) for row in rows]
@@ -134,8 +188,15 @@ class SQLiteActivityStore:
 
     @staticmethod
     def _row_to_dict(row: tuple) -> dict:
-        keys = ("id", "agent", "source", "destination", "kind", "state", "text", "created_at", "updated_at", "usage")
+        keys = ("id", "agent", "source", "destination", "kind", "state", "text", "created_at", "updated_at", "usage", "details")
         entry = dict(zip(keys, row))
+        if raw := entry.pop("details"):
+            try:
+                details = json.loads(raw)
+                if isinstance(details, dict):
+                    entry["details"] = details
+            except (ValueError, TypeError):
+                pass
         if raw := entry.pop("usage"):
             try:
                 if usage := token_usage(json.loads(raw)):

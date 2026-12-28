@@ -105,6 +105,7 @@ class A2AResult:
     context_id: str | None
     done: bool
     usage: dict[str, int] | None = None
+    event: str | None = None
 
     def to_dict(self) -> dict:
         result: dict = {"state": self.state, "text": self.text, "done": self.done}

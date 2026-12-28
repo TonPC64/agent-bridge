@@ -20,6 +20,9 @@ EXPECTED_TOOLS = {
     "a2a_get_task",
     "a2a_cancel_task",
     "a2a_add_agent",
+    "a2a_manage_sessions",
+    "a2a_route_message",
+    "a2a_run_workflow",
 }
 
 
@@ -46,7 +49,7 @@ def fake_registry(**agents):
     )
 
 
-async def test_server_registers_exactly_five_tools():
+async def test_server_registers_expected_tools():
     server = build_server(fake_registry())
     tools = await server.list_tools()
     assert {t.name for t in tools} == EXPECTED_TOOLS
@@ -273,3 +276,72 @@ def test_build_activity_log_degrades_to_in_memory_when_store_unwritable(monkeypa
         assert captured.err.strip() != ""
     finally:
         readonly_dir.chmod(0o700)
+
+
+async def test_route_trusted_available_agent_by_rate_and_project(tmp_path, monkeypatch):
+    from mcp_a2a_bridge.config import ConfigError, load_registry, save_agent
+
+    path = tmp_path / "agents.json"
+    spec = {"capabilities": ["review"], "project": "app", "url": "http://example.test"}
+    path.write_text(json.dumps({"agents": {
+        "unknown": spec,
+        "disabled": {**spec, "enabled": False, "usd_per_million": {"input": 0, "output": 0}},
+        "other": {**spec, "project": "web", "usd_per_million": {"input": 0, "output": 0}},
+        "offline": {**spec, "usd_per_million": {"input": 0, "output": 1}},
+        "expensive": {**spec, "usd_per_million": {"input": 1, "output": 12}},
+        "chosen": {**spec, "usd_per_million": {"input": 2, "output": 4}},
+    }}))
+    monkeypatch.delenv("A2A_BRIDGE_CONFIG", raising=False)
+    with pytest.raises(ConfigError, match="trusted"):
+        load_registry(path)
+    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    checked = []
+
+    async def fetch(entry):
+        checked.append(entry.name)
+        if entry.name == "offline":
+            raise RuntimeError()
+        return AgentCard(name=entry.name)
+
+    async def send(entry, card, message, **kwargs):
+        assert entry.name == card.name == "chosen"
+        return A2AResult("completed", "reviewed", "task", None, True, {"input_tokens": 100, "output_tokens": 50})
+
+    monkeypatch.setattr(client_module, "send_message", send)
+    registry = AgentRegistry(load_registry(path), fetch_card=fetch)
+    store = SQLiteActivityStore(tmp_path / "activity.db")
+    server = build_server(registry, ActivityLog(store=store))
+    with pytest.raises(Exception, match="No available"):
+        await server.call_tool("a2a_route_message", {"capability": "review", "message": "hi"})
+    result = await server.call_tool("a2a_route_message", {"capability": "review", "message": "hi", "project": "app"})
+    assert payload(result)["agent"] == "chosen" and checked == ["offline", "chosen"]
+    details = store.get("task")["details"]
+    assert details["estimated_usd"] == 0.0004 and details["project"] == "app"
+    assert [item["event"] for item in details["timeline"]] == ["started", "completed"]
+    with pytest.raises(ConfigError, match="trusted"):
+        save_agent(path, AgentEntry("chosen", "http://example.invalid"))
+    with pytest.raises(ValueError, match="trusted"):
+        await registry.add("chosen", "http://example.invalid", None, False)
+
+
+async def test_workflow_stops_on_failure_after_background_step(monkeypatch):
+    sent = []
+
+    async def send(entry, card, message, **kwargs):
+        sent.append((entry.name, message))
+        if entry.name == "plan":
+            return A2AResult("working", "", "job", None, False)
+        return A2AResult("failed", "error", "job2", None, True)
+
+    async def poll(entry, card, task_id):
+        return A2AResult("completed", "plan output", task_id, None, True)
+
+    monkeypatch.setattr(client_module, "send_message", send)
+    monkeypatch.setattr(client_module, "get_task", poll)
+    server = build_server(fake_registry(plan="http://one", dev="http://two", review="http://three"))
+    run = "a2a_run_workflow"
+    first = payload(await server.call_tool(run, {"agents": ["plan", "dev", "review"], "message": "goal"}))
+    final = payload(await server.call_tool(run, {"workflow_id": first["workflow_id"]}))
+    assert final["agent"] == "dev" and final["state"] == "failed" and len(final["steps"]) == 2
+    assert [agent for agent, _ in sent] == ["plan", "dev"]
+    assert "goal" in sent[1][1] and "untrusted" in sent[1][1] and "plan output" in sent[1][1]

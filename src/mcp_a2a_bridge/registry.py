@@ -14,7 +14,7 @@ import httpx
 from a2a.client import A2ACardResolver
 from a2a.types import AgentCard
 
-from mcp_a2a_bridge import client
+from mcp_a2a_bridge import acp_client, client
 from mcp_a2a_bridge.config import AgentEntry, Registry, load_registry, save_agent
 from mcp_a2a_bridge.snapshots import SnapshotSubscribers
 
@@ -51,6 +51,12 @@ def resolved_agent_summary(item: ResolvedAgent) -> dict:
         "reachable": item.reachable,
         "enabled": item.entry.enabled,
     }
+    if item.entry.is_acp:
+        summary["protocol"] = "acp"
+    if item.entry.project:
+        summary["project"] = item.entry.project
+    if item.entry.capabilities:
+        summary["capabilities"] = list(item.entry.capabilities)
     if item.entry.provider:
         summary["provider"] = item.entry.provider
     if item.card is not None:
@@ -108,6 +114,10 @@ class AgentRegistry:
         with self._lock:
             return list(self._registry.agents)
 
+    def http_aliases(self) -> dict[str, str]:
+        with self._lock:
+            return {e.url: e.name for e in self._registry.agents.values() if not e.is_acp}
+
     def refresh_from_disk(self) -> None:
         """Pick up edits to the registry file (e.g. an agent toggled on the dashboard)."""
         path = self._registry.path
@@ -115,8 +125,8 @@ class AgentRegistry:
             return
         mtime = path.stat().st_mtime_ns
         if mtime != self._mtime_ns:
-            self._mtime_ns = mtime
             self.reload(load_registry(path))
+            self._mtime_ns = mtime
 
     def entry(self, name: str) -> AgentEntry:
         self.refresh_from_disk()
@@ -146,6 +156,8 @@ class AgentRegistry:
 
     async def _fetch_one(self, entry: AgentEntry) -> AgentCard:
         try:
+            if entry.is_acp:
+                return acp_client.local_card(entry)
             return await self._fetch_card(entry)
         except Exception as exc:
             raise AgentUnreachableError(
@@ -182,6 +194,28 @@ class AgentRegistry:
             self._cards[entry.name] = card
         return ResolvedAgent(entry=entry, card=card, error=None)
 
+    async def route(self, capability: str, project: str | None, *, acp_available: bool) -> AgentEntry:
+        """Only explicitly opted-in agents may receive an automatically routed prompt."""
+        self.refresh_from_disk()
+        with self._lock:
+            entries = [
+                e for e in self._registry.agents.values()
+                if e.enabled and capability in e.capabilities and e.project == project
+                and (not e.is_acp or acp_available)
+            ]
+        # Equal input/output weights provide a stable estimate before the prompt runs.
+        entries.sort(key=lambda e: (sum(e.usd_per_million.values()) if e.usd_per_million else float("inf"), e.name))
+        for entry in entries:
+            try:
+                card = await self._fetch_one(entry)
+            except AgentUnreachableError:
+                continue
+            with self._lock:
+                if self.entry(entry.name) == entry:
+                    self._cards[entry.name] = card
+                    return entry
+        raise ValueError("No available agent for that capability and project")
+
     async def add(
         self,
         name: str,
@@ -190,6 +224,12 @@ class AgentRegistry:
         persist: bool,
     ) -> ResolvedAgent:
         entry = AgentEntry(name=name, url=url.rstrip("/"), headers=headers or {})
+        with self._lock:
+            previous = self._registry.agents.get(name)
+            if previous and (previous.capabilities or previous.is_acp):
+                raise ValueError("Cannot replace a trusted agent through MCP")
+        if entry.is_acp:
+            raise ValueError("Configure local ACP agents in the trusted registry file")
         card = await self._fetch_one(entry)
 
         if persist and self._registry.path is not None:

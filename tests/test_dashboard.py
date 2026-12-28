@@ -404,3 +404,34 @@ def test_index_html_is_revalidated_but_assets_are_not(tmp_path):
 
     assert client.get("/").headers["cache-control"] == "no-cache"
     assert "no-cache" not in client.get("/assets/app.js").headers.get("cache-control", "")
+
+
+def test_session_actions_require_auth_current_request_and_same_origin(tmp_path, monkeypatch):
+    store = SQLiteActivityStore(tmp_path / "controls.db")
+    registry = fake_registry()
+    store.heartbeat("ctx", "id", "worker", "t", "input_required", "Read docs")
+    url = "/api/acp/sessions"
+    action = url + "/id"
+    allow = {"decision": "allow_once"}
+    headers = {"X-ACP-Control": "1", "Authorization": "Bearer test"}
+    public = TestClient(build_dashboard_app(registry, ActivityLog(), store=store))
+    assert public.get(url).json() == {"sessions": []}
+    assert public.post(action, headers=headers, json=allow).status_code == 403
+    api = TestClient(build_dashboard_app(registry, ActivityLog(), store=store, bearer_token="test"))
+    assert api.get(url).status_code == 401
+    assert api.post(action, json=allow).status_code == 401
+    assert api.post(action, headers={"Authorization": "Bearer test"}, json=allow).status_code == 403
+    api.headers.update(headers)
+    assert api.post(action, headers={"Origin": "https://example.invalid"}, json=allow).status_code == 403
+    assert api.post(action, json={"decision": "allow_always"}).status_code == 409
+    assert api.get(url).json()["sessions"][0]["title"] == "Read docs"
+    assert api.post(action, json=allow).status_code == 202
+    store.heartbeat("ctx", "id", "worker", "t", "input_required", "Read docs")
+    assert api.post(action, json=allow).status_code == 409
+    assert store.decision("id") == "allow_once"
+    store.heartbeat("ctx", "next", "worker", "t", "working", "")
+    assert store.decision("id") is None and store.decision("next") is None
+    assert not store.decide("next", "allow_once")
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 20)
+    assert store.controls() == [] and not store.decide("next", "close")

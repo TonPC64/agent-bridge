@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { TaskActivity } from "./TaskList";
+import { formatCost, type TaskActivity } from "./TaskList";
 
 type Interval = "day" | "week" | "month";
 type Period = "1d" | "7d" | "1m" | "this-month" | "custom";
@@ -62,12 +62,14 @@ export function ActivityOverview({ tasks }: { tasks: TaskActivity[] }) {
     }
   }
   const tooManyBuckets = buckets.length > 366;
+  const inRange: TaskActivity[] = [];
   const states = new Map<string, number>();
   for (const task of tasks) {
     const state = task.state.trim() || "unknown";
     states.set(state, (states.get(state) ?? 0) + 1);
     const time = task.created_at * 1000;
     if (validRange && !tooManyBuckets && time >= startTime && time <= endTime) {
+      inRange.push(task);
       const start = bucketStart(new Date(time), interval).getTime();
       const bucket = buckets.find((item) => item.start.getTime() === start);
       if (bucket) bucket.count++;
@@ -121,6 +123,7 @@ export function ActivityOverview({ tasks }: { tasks: TaskActivity[] }) {
       <div className="activity-chart-axis" aria-hidden="true"><span>{new Date(startTime).toLocaleString()}</span><span>{new Date(endTime).toLocaleString()}</span></div>
       </>}
     </section>
+    <UsageSummary tasks={inRange} />
     <section className="activity-summary" aria-labelledby="activity-summary-heading">
       <div className="overview-heading">
         <h3 id="activity-summary-heading">Activity by status</h3>
@@ -134,4 +137,39 @@ export function ActivityOverview({ tasks }: { tasks: TaskActivity[] }) {
       <p className="activity-note">Based on the recent task history; older tasks may not be included.</p>
     </section>
   </>;
+}
+
+function UsageSummary({ tasks }: { tasks: TaskActivity[] }) {
+  const [group, setGroup] = useState("Agent");
+  if (!tasks.some((task) => task.usage)) return null;
+  const groups = new Map<string, TaskActivity[]>();
+  for (const task of tasks) {
+    const name = group === "Day" ? localInput(new Date(task.created_at * 1000)).slice(0, 10)
+      : group === "Project" ? task.details?.project ?? "Unassigned" : task.destination || task.agent;
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name)!.push(task);
+  }
+  function row(name: string, items: TaskActivity[]) {
+    const counts = items.flatMap((task) => task.usage?.total_tokens ?? []);
+    const prices = items.flatMap((task) => task.details?.estimated_usd ?? []);
+    return <tr key={name}>
+      <th scope="row">{name}<small>{items.length} {items.length === 1 ? "task" : "tasks"}</small></th>
+      <td>{counts.length ? counts.reduce((a, b) => a + b).toLocaleString() : "—"}<small>{counts.length} reported</small></td>
+      <td>{prices.length ? formatCost(prices.reduce((a, b) => a + b)) : "—"}<small>{prices.length} priced</small></td>
+    </tr>;
+  }
+  return <section className="activity-summary" aria-label="Usage and cost">
+    <div className="overview-heading">
+      <h3>Usage and cost</h3>
+      <label className="agent-filter">Breakdown <select value={group} onChange={(e) => setGroup(e.target.value)}>
+        <option>Agent</option><option>Project</option><option>Day</option>
+      </select></label>
+    </div>
+    <table className="usage-table">
+      <thead><tr><th>{group}</th><th>Tokens</th><th>Est. USD</th></tr></thead>
+      <tbody>{[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, items]) => row(name, items))}</tbody>
+      <tfoot>{row("Total", tasks)}</tfoot>
+    </table>
+    <p className="activity-note">Includes reported totals and available cost estimates for the selected period.</p>
+  </section>;
 }

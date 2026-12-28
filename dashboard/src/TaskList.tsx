@@ -11,6 +11,11 @@ export interface TaskActivity {
   updated_at: number;
   source?: string;
   destination?: string;
+  details?: {
+    project?: string;
+    estimated_usd?: number;
+    timeline?: { at: number; event: string; text: string }[];
+  };
   usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
 }
 
@@ -36,6 +41,11 @@ function taskValue(value: string | undefined, fallback: string): string {
   return value?.trim() || fallback;
 }
 
+export function formatCost(usd: number): string {
+  if (usd > 0 && usd < 0.0001) return "<$0.0001";
+  return usd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
+}
+
 function tokenSummary(usage: TaskActivity["usage"]): string {
   if (usage?.total_tokens != null) return `${usage.total_tokens.toLocaleString()} tokens`;
   if (usage?.input_tokens != null) return `${usage.input_tokens.toLocaleString()} input tokens`;
@@ -56,10 +66,20 @@ function TaskDetail({ task }: { task: TaskActivity }) {
       <div className="task-detail-wide"><dt>Log message</dt><dd className="task-detail-message">{taskValue(task.text, "No log message was recorded.")}</dd></div>
       <div><dt>Status</dt><dd><span className={`badge badge-${taskValue(task.state, "unknown")}`}>{taskValue(task.state, "unknown")}</span></dd></div>
       <div><dt>Activity kind</dt><dd><span className="kind-label">{taskValue(task.kind, "Unavailable")}</span></dd></div>
-      <div className="task-detail-wide"><dt>Handling agent</dt><dd>{agent}</dd></div>
+      <div><dt>Handling agent</dt><dd>{agent}</dd></div>
+      {task.details?.project && <div><dt>Project</dt><dd>{task.details.project}</dd></div>}
     </dl></section>
+    {!!task.details?.timeline?.length && <section className="task-detail-section" aria-label="Execution timeline">
+      <h3>Execution timeline</h3>
+      <ol className="timeline">{task.details.timeline.map((step, i) =>
+        <li key={i}><time>{new Date(step.at * 1000).toLocaleTimeString()}</time>
+          <strong>{step.event === "agent_message_chunk" ? "Reply" : step.event.replaceAll("_", " ")}</strong>
+          <p>{step.text}</p>
+        </li>)}</ol>
+    </section>}
     <section className="task-detail-section" aria-label="Token usage"><dl className="task-detail-list">
       <div className="task-detail-wide"><dt>Total tokens</dt><dd>{task.usage?.total_tokens?.toLocaleString() ?? "Not reported"}</dd></div>
+      {task.details?.estimated_usd != null && <div className="task-detail-wide"><dt>Estimated cost</dt><dd>{formatCost(task.details.estimated_usd)}</dd></div>}
       {task.usage && <>
         <div><dt>Input tokens</dt><dd>{task.usage.input_tokens?.toLocaleString() ?? "Not reported"}</dd></div>
         <div><dt>Output tokens</dt><dd>{task.usage.output_tokens?.toLocaleString() ?? "Not reported"}</dd></div>

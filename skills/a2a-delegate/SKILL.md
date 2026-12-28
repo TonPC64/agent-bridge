@@ -17,8 +17,11 @@ Use this workflow whenever you need to send a task to another agent connected vi
 
 ## MCP Tools
 
-- `a2a_list_agents(refresh=false)` — List configured A2A agents, reachability, `enabled` status, descriptions, and skills. Set `refresh=true` to re-fetch cached agent cards.
+- `a2a_list_agents(refresh=false)` — List configured A2A and ACP agents, reachability, `enabled` status, descriptions, and skills. Set `refresh=true` to re-fetch cached agent cards.
 - `a2a_send_message(agent, message, task_id?, context_id?, timeout_s=60, provider?)` — Send a prompt to an agent or continue an existing task.
+- `a2a_route_message(capability, message, project?, timeout_s=60)` — Start a new task on a matching configured agent. Use its returned name for subsequent calls.
+- `a2a_manage_sessions(close_context_id?)` — List this bridge's ACP sessions or close one. Resume an idle session with `a2a_send_message` and its `context_id`.
+- `a2a_run_workflow(agents, message)` — Share the goal and previous reply with each trusted participant in order. If paused, resolve required input and call `a2a_run_workflow(workflow_id=...)` to continue.
 - `a2a_get_task(agent, task_id)` — Poll an in-progress task after `a2a_send_message` returns `done: false`.
 - `a2a_cancel_task(agent, task_id)` — Cancel a running task that is no longer needed.
 - `a2a_add_agent(name, url, headers?, persist=true)` — Register a new A2A agent by base URL (verifies its agent card first).
@@ -41,7 +44,8 @@ Use this workflow whenever you need to send a task to another agent connected vi
 4. **Handle the response state.**
    - `completed` (`done: true`): Read the reply and verify the work.
    - `working` or `submitted` (`done: false` with a `task_id`): Poll `a2a_get_task(agent, task_id)` until `done: true` (wait briefly between polls instead of tight-looping). Call `a2a_cancel_task(agent, task_id)` if the task is no longer needed.
-   - `input_required`: Answer the agent's follow-up question by calling `a2a_send_message` again with the **same `task_id`** (and `context_id` if returned).
+   - For ACP permission requests, show the requested action to the user. Follow dashboard instructions when present. Otherwise send `allow_once` only after explicit user approval or send `reject_once` with the same task ID. Never approve automatically.
+   - For other `input_required` responses, answer the agent's follow-up question by calling `a2a_send_message` again with the **same `task_id`** (and `context_id` if returned).
    - `failed`, `rejected`, or `canceled`: Surface the error clearly; retry with refined scope or fall back to another suitable reachable agent.
 
 5. **Verify delegated work locally.**
