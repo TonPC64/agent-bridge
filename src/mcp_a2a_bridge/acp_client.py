@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+import sqlite3
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from importlib.util import find_spec
 from pathlib import Path
 
 from a2a.types import AgentCard
 
+from mcp_a2a_bridge.activity_store import SQLiteActivityStore
 from mcp_a2a_bridge.client import A2AResult
 from mcp_a2a_bridge.config import AgentEntry
 from mcp_a2a_bridge.usage import token_usage
 
 COMMANDS = {
+    "acp://codex": ("codex-acp",),
+    "acp://claude": ("claude-agent-acp",),
     "acp://copilot": ("copilot", "--acp"),
     "acp://agy": ("agy", "acp", "--disable-telemetry"),
 }
@@ -24,7 +29,7 @@ COMMANDS = {
 
 def _command(entry: AgentEntry) -> tuple[str, ...]:
     if entry.url not in COMMANDS:
-        raise ValueError("Expected acp://copilot or acp://agy")
+        raise ValueError(f"Expected one of {list(COMMANDS)}")
     if find_spec("acp") is None:
         raise RuntimeError("Install a2a-mcp-bridge[acp] to use local agents")
     if not entry.cwd or not Path(entry.cwd).expanduser().is_dir():
@@ -62,6 +67,8 @@ class Session:
         self.ready = asyncio.Event()
         self.pending = asyncio.Event()
         self.permission: asyncio.Future[str] | None = None
+        self.permission_title = ""
+        self.dashboard_controls = False
         self.connection = None
         self.session_id = None
         self.idle = False
@@ -69,6 +76,7 @@ class Session:
         self.result: A2AResult
 
     def start(self, message: str) -> None:
+        self.request_id = uuid.uuid4().hex
         self.idle = False
         self.message = message
         self.reply = ""
@@ -77,7 +85,10 @@ class Session:
         self.ready.clear()
         self.pending.set()
 
-    async def publish(self, state: str, text: str) -> None:
+    async def publish(self, state: str, text: str, event: str | None = None) -> None:
+        if self.result.state != state or state == "input_required":
+            self.request_id = uuid.uuid4().hex
+        self.result.event = event or state
         self.result.state = state
         self.result.text = text
         self.result.done = state != "working"
@@ -112,7 +123,7 @@ class Session:
         else:
             return
         if self.permission is None:
-            await self.publish("working", text)
+            await self.publish("working", text, kind)
 
     async def request_permission(self, session_id, tool_call, options, **kwargs):
         from acp import schema
@@ -121,9 +132,12 @@ class Session:
         if (self.connection is not None and session_id == self.session_id
                 and self.permission is None and tool_call.title
                 and any(o.kind == "allow_once" for o in options)):
+            self.permission_title = tool_call.title
             self.permission = asyncio.get_running_loop().create_future()
             try:
-                await self.publish("input_required", f"{tool_call.title}\nAsk the user. Reply allow_once or reject_once.")
+                hint = ("Review on the authenticated dashboard." if self.dashboard_controls
+                        else "Ask the user. Reply allow_once or reject_once.")
+                await self.publish("input_required", f"{tool_call.title}\n{hint}")
                 decision = await self.permission
                 option = next((o for o in options if o.kind == decision), None)
                 if option:
@@ -202,9 +216,45 @@ class Session:
 class AcpTasks:
     """Each MCP server owns its sessions and a bounded history of turn results."""
 
-    def __init__(self):
+    def __init__(self, store: SQLiteActivityStore | None = None):
+        self.store = store
+        self.monitors: set[asyncio.Task] = set()
         self.history: dict[str, tuple[str, A2AResult]] = {}
         self.sessions: dict[str, Session] = {}
+
+    def has_capacity(self) -> bool:
+        return len(self.sessions) < MAX_SESSIONS or any(s.idle for s in self.sessions.values())
+
+    async def monitor(self, session: Session) -> None:
+        store = self.store
+        assert store is not None
+        previous = None
+        refresh = 0
+        try:
+            while not session.runner.done():
+                request_id = session.request_id
+                with suppress(sqlite3.Error):
+                    if request_id != previous or time.monotonic() >= refresh:
+                        result = session.result
+                        store.heartbeat(
+                            session.context_id, request_id, session.entry.name, result.task_id,
+                            "idle" if session.idle else result.state,
+                            session.permission_title if result.state == "input_required" else "",
+                        )
+                        previous, refresh = request_id, time.monotonic() + 5
+                    decision = store.decision(request_id)
+                    if decision == "close":
+                        await session.close()
+                        return
+                    if (decision in {"allow_once", "reject_once"} and session.permission
+                            and not session.permission.done() and session.result.state == "input_required"):
+                        session.ready.clear()
+                        session.permission.set_result(decision)
+                        await session.publish("working", f"Dashboard decision: {decision}", "permission")
+                await asyncio.sleep(0.5)
+        finally:
+            with suppress(sqlite3.Error):
+                store.drop_control(session.context_id)
 
     def get(self, agent: str, task_id: str) -> A2AResult:
         item = self.history.get(task_id)
@@ -221,12 +271,15 @@ class AcpTasks:
 
     async def close(self):
         await asyncio.gather(*(s.close() for s in self.sessions.values()))
+        await asyncio.gather(*self.monitors, return_exceptions=True)
 
     async def send(
         self, entry: AgentEntry, message: str, task_id: str | None, context_id: str | None,
         timeout_s: int, on_update: Callable[[A2AResult], Awaitable[None]],
     ) -> A2AResult:
         if task_id:
+            if self.store:
+                raise ValueError("Review ACP permissions on the authenticated dashboard")
             result = self.get(entry.name, task_id)
             session = self.sessions.get(result.context_id)
             if not session or session.entry != entry or (context_id and context_id != result.context_id):
@@ -236,7 +289,7 @@ class AcpTasks:
                 raise ValueError("Use task_id only for a pending allow_once or reject_once decision")
             session.ready.clear()
             session.permission.set_result(message)
-            await session.publish("working", "Permission decision sent")
+            await session.publish("working", f"Permission decision: {message}", "permission")
         else:
             if context_id:
                 session = self.sessions.get(context_id)
@@ -252,7 +305,12 @@ class AcpTasks:
                     await idle.close()
                 session.start(message)
                 self.sessions[session.context_id] = session
+                session.dashboard_controls = self.store is not None
                 session.runner = asyncio.create_task(session.run())
+                if self.store:
+                    monitor = asyncio.create_task(self.monitor(session))
+                    self.monitors.add(monitor)
+                    monitor.add_done_callback(self.monitors.discard)
                 session.runner.add_done_callback(lambda _: self.sessions.pop(session.context_id, None))
             result = session.result
             if len(self.history) >= 100:

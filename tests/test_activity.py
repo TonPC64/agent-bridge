@@ -421,3 +421,21 @@ async def test_record_does_not_relog_on_every_retry_while_the_store_stays_down(c
     assert store.upsert_calls == 5  # retried every time, cooldown is zero
     captured = capsys.readouterr()
     assert captured.err.count("shared activity store write failed") == 1
+
+
+async def test_timeline_is_bounded_and_coalesces_replies_without_inventing_cost(tmp_path):
+    from mcp_a2a_bridge.config import AgentEntry
+
+    store = SQLiteActivityStore(tmp_path / "history.db")
+    log = ActivityLog(store=store)
+    target = AgentEntry("agent", "http://example.test", usd_per_million={"input": 1, "output": 2})
+    fields = dict(task_id="task", agent="agent", kind="send_message", state="working", target=target)
+    for i in range(40):
+        await log.record(**fields, event="tool_call", text=str(i))
+    for text in ("Hi", "x" * 300):
+        await log.record(**fields, event="agent_message_chunk", text=text, usage={"total_tokens": 4})
+    details = store.get("task")["details"]
+    assert "estimated_usd" not in details
+    assert len(details["timeline"]) == 32
+    assert details["timeline"][-2]["text"] == "39"
+    assert details["timeline"][-1]["text"] == "x" * 240

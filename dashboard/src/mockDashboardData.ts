@@ -37,6 +37,16 @@ export const mockTasks: TaskActivity[] = Array.from({ length: 28 }, (_, index) =
     usage: states[index % states.length] === "completed"
       ? { input_tokens: 1200 + offset, output_tokens: 384, total_tokens: 1584 + offset }
       : undefined,
+    details: {
+      project: index % 2 ? "Dashboard" : "Bridge",
+      estimated_usd: states[index % states.length] === "completed" ? (1200 + offset + 384 * 4) / 1e6 : undefined,
+      timeline: [
+        { at: now - offset - 45, event: "started", text: "Dispatched to agent." },
+        { at: now - offset - 35, event: "plan", text: "Check the release criteria" },
+        { at: now - offset - 20, event: "tool_call", text: "Read checklist (completed)" },
+        { at: now - offset, event: states[index % states.length], text: messages[index % messages.length] },
+      ],
+    },
     created_at: now - offset - 45,
     updated_at: now - offset,
   };

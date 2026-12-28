@@ -6,6 +6,7 @@ import pytest
 
 from mcp_a2a_bridge import acp_client
 from mcp_a2a_bridge.activity import ActivityLog
+from mcp_a2a_bridge.activity_store import SQLiteActivityStore
 from mcp_a2a_bridge.config import ConfigError, load_registry
 from mcp_a2a_bridge.registry import AgentRegistry
 from mcp_a2a_bridge.server import build_server
@@ -49,7 +50,7 @@ for line in sys.stdin:
         if message == "fail":
             send(id=request["id"], error=dict(code=-32603, message="secret"))
             continue
-        if message == "permission":
+        if message == "permission" or message.startswith("permission\\n\\nWorkflow step 1 "):
             options = [dict(optionId=k, name=k, kind=k) for k in ("allow_always","allow_once","reject_once")]
             send(id=99, method="session/request_permission", params=dict(sessionId="session",
                  toolCall=dict(toolCallId="tool", title="Read docs"), options=options))
@@ -67,21 +68,22 @@ for line in sys.stdin:
 
 
 @pytest.fixture
-async def bridge(tmp_path, monkeypatch):
+async def bridge(tmp_path, monkeypatch, request):
     pytest.importorskip("acp")
+    monkeypatch.setenv("A2A_BRIDGE_ACP_CONTROLS", getattr(request, "param", "0"))
     path = tmp_path / "agents.json"
     monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
     path.write_text(json.dumps({"agents": {
-        "local": {"url": "acp://copilot", "cwd": str(tmp_path)},
+        "local": {"url": "acp://copilot", "cwd": str(tmp_path), "capabilities": ["plan"]},
         "off": {"url": "acp://agy", "cwd": str(tmp_path), "enabled": False},
     }}))
     monkeypatch.setitem(acp_client.COMMANDS, "acp://copilot", (sys.executable, "-u", "-c", AGENT))
-    activity = ActivityLog()
+    activity = ActivityLog(store=SQLiteActivityStore(tmp_path / "activity.db"))
     registry = AgentRegistry(load_registry(path))
     server = build_server(registry, activity)
 
     async def call(tool="send_message", **args):
-        if tool != "list_agents":
+        if tool in {"send_message", "get_task", "cancel_task"}:
             args.setdefault("agent", "local")
         result = await server.call_tool("a2a_" + tool, args)
         return result.structured_content or json.loads(result.content[0].text)
@@ -195,7 +197,9 @@ async def test_idle_session_expires_but_background_result_remains(bridge, monkey
 async def test_session_limit_keeps_active_turns_and_evicts_idle_ones(bridge, monkeypatch):
     call, _, _ = bridge
     monkeypatch.setattr(acp_client, "MAX_SESSIONS", 1)
-    first = await call(message="permission")
+    first = await call("route_message", capability="plan", message="permission")
+    with pytest.raises(Exception, match="No available"):
+        await call("route_message", capability="plan", message="new")
     with pytest.raises(Exception, match="Too many active"):
         await call(message="new")
     await call(message="reject_once", task_id=first["task_id"])
@@ -203,3 +207,69 @@ async def test_session_limit_keeps_active_turns_and_evicts_idle_ones(bridge, mon
     assert second["state"] == "completed" and second["context_id"] != first["context_id"]
     with pytest.raises(Exception, match="Unknown"):
         await call(message="follow up", context_id=first["context_id"])
+
+
+@pytest.mark.parametrize("bridge", ["1"], indirect=True)
+async def test_dashboard_is_sole_authority_for_each_request(bridge, tmp_path):
+    call, _, _ = bridge
+    dashboard = SQLiteActivityStore(tmp_path / "activity.db")
+
+    async def wait_for_state(state):
+        async with asyncio.timeout(5):
+            while True:
+                rows = dashboard.controls()
+                if not rows and state is None:
+                    return
+                if rows and rows[0]["state"] == state and not rows[0]["pending"]:
+                    return rows[0]
+                await asyncio.sleep(0.02)
+
+    context = None
+    for answer in ("allow_once", "reject_once"):
+        result = await call(message="permission", context_id=context)
+        context = result["context_id"]
+        assert "authenticated dashboard" in result["text"]
+        with pytest.raises(Exception, match="dashboard"):
+            await call(message="allow_once", task_id=result["task_id"])
+        row = await wait_for_state("input_required")
+        assert row["title"] == "Read docs" and row["task_id"] == result["task_id"]
+        assert dashboard.decide(row["request_id"], answer)
+        assert not dashboard.decide(row["request_id"], "allow_once")
+        idle = await wait_for_state("idle")
+        assert not dashboard.decide(row["request_id"], "allow_once")
+        assert (await call("get_task", task_id=row["task_id"]))["text"] == answer
+        timeline = dashboard.get(row["task_id"])["details"]["timeline"]
+        assert any(step["event"] == "permission" and answer in step["text"] for step in timeline)
+    assert dashboard.decide(idle["request_id"], "close")
+    await wait_for_state(None)
+    assert (await call("manage_sessions"))["sessions"] == []
+
+
+async def test_manage_sessions_and_workflow_permission(bridge):
+    call, _, _ = bridge
+    with pytest.raises(Exception, match="disabled"):
+        await call("run_workflow", agents=["local", "off"], message="hello")
+    assert (await call("manage_sessions"))["sessions"] == []
+    paused = await call("run_workflow", agents=["local", "local"], message="permission")
+    assert paused["state"] == "input_required" and paused["steps"] == []
+    resume = {"workflow_id": paused["workflow_id"]}
+    assert await call("run_workflow", **resume) == paused
+    await call(message="reject_once", task_id=paused["task_id"])
+    done = await call("run_workflow", **resume)
+    assert len(done["steps"]) == 2 and "reject_once" in done["text"]
+    with pytest.raises(Exception, match="paused"):
+        await call("run_workflow", **resume)
+    sessions = (await call("manage_sessions"))["sessions"]
+    assert len(sessions) == 2 and all(s["state"] == "idle" for s in sessions)
+    remaining = await call("manage_sessions", close_context_id=done["context_id"])
+    assert len(remaining["sessions"]) == 1
+
+
+@pytest.mark.parametrize("adapter, command", [("codex", "codex-acp"), ("claude", "claude-agent-acp")])
+def test_adapter_executable(adapter, command, monkeypatch, tmp_path):
+    from mcp_a2a_bridge.config import AgentEntry
+
+    monkeypatch.setattr(acp_client, "find_spec", lambda name: True)
+    monkeypatch.setattr(acp_client.shutil, "which", lambda name: str(tmp_path / name))
+    entry = AgentEntry("local", f"acp://{adapter}", cwd=str(tmp_path))
+    assert acp_client._command(entry) == (str(tmp_path / command),)

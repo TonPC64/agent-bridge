@@ -11,8 +11,9 @@ from dataclasses import dataclass
 from queue import Queue
 from typing import Any
 
-from mcp_a2a_bridge.snapshots import SnapshotSubscribers
 from mcp_a2a_bridge.activity_store import SQLiteActivityStore
+from mcp_a2a_bridge.config import AgentEntry
+from mcp_a2a_bridge.snapshots import SnapshotSubscribers
 from mcp_a2a_bridge.usage import token_usage
 
 TEXT_PREVIEW_LIMIT = 4000
@@ -31,6 +32,7 @@ class TaskActivity:
     source: str = ""
     destination: str = ""
     usage: dict[str, int] | None = None
+    details: dict | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -43,6 +45,7 @@ class TaskActivity:
             "updated_at": self.updated_at,
             **({"source": self.source} if self.source else {}),
             **({"destination": self.destination} if self.destination else {}),
+            **({"details": self.details} if self.details else {}),
             **({"usage": self.usage} if self.usage else {}),
         }
 
@@ -74,6 +77,10 @@ class ActivityLog:
         self._store_paused_until = 0.0
         self._store_failure_reported = False
 
+    @property
+    def store(self) -> SQLiteActivityStore | None:
+        return self._store
+
     async def record(
         self,
         *,
@@ -85,6 +92,8 @@ class ActivityLog:
         replaces_task_id: str | None = None,
         source: str = "",
         usage: dict[str, int] | None = None,
+        target: AgentEntry | None = None,
+        event: str | None = None,
     ) -> TaskActivity:
         with self._lock:
             key = task_id or uuid.uuid4().hex
@@ -108,6 +117,26 @@ class ActivityLog:
             usage = token_usage(usage)
             if not existing and replaced and not usage:
                 usage = replaced.usage
+            previous = existing or replaced
+            details = dict(previous.details or {}) if previous else {}
+            if target and target.project:
+                details["project"] = target.project
+            if usage:
+                details.pop("estimated_usd", None)
+                if target and target.usd_per_million and "input_tokens" in usage and "output_tokens" in usage:
+                    details["estimated_usd"] = sum(
+                        usage[f"{side}_tokens"] * rate for side, rate in target.usd_per_million.items()
+                    ) / 1_000_000
+            if event and event != "token_usage":
+                steps = list(details.get("timeline", []))
+                item = {"at": now, "event": event, "text": preview[:240]}
+                if steps and steps[-1]["event"] == event and (
+                    event == "agent_message_chunk" or steps[-1]["text"] == item["text"]
+                ):
+                    steps[-1] = item
+                else:
+                    steps.append(item)
+                details["timeline"] = steps[-32:]
             entry = TaskActivity(
                 id=key,
                 agent=agent,
@@ -117,6 +146,7 @@ class ActivityLog:
                 created_at=created_at,
                 updated_at=now,
                 source=source,
+                details=details or None,
                 usage=usage or (existing.usage if existing else None),
             )
             self._entries[key] = entry

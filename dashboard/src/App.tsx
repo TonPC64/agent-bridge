@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityOverview } from "./ActivityOverview";
 import { AgentList, type Agent } from "./AgentList";
 import { mockAgents, mockTasks } from "./mockDashboardData";
+import { SessionControls } from "./SessionControls";
 import { TaskList, type TaskActivity } from "./TaskList";
 import { useEventSource } from "./useEventSource";
 
@@ -48,6 +49,8 @@ export default function App() {
         </div>
         <p className={`live-indicator${reconnecting ? " reconnecting" : ""}`}><span aria-hidden="true" />{reconnecting ? "Reconnecting" : useMockData ? "Mock data" : "Live updates"}</p>
       </header>
+
+      {!useMockData && agentItems?.some((agent) => agent.protocol === "acp") && <SessionControls />}
 
       <section className="glass-panel" aria-labelledby="agents-heading" aria-busy={agentsLoading}>
         <div className="section-heading">

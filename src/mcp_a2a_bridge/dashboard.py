@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 
 from mcp_a2a_bridge.activity import ActivityLog
+from mcp_a2a_bridge.activity_store import SQLiteActivityStore
 from mcp_a2a_bridge.config import set_enabled
 from mcp_a2a_bridge.registry import AgentRegistry, resolved_agent_summary
 
@@ -71,6 +72,7 @@ def build_dashboard_app(
     activity: ActivityLog,
     dist_dir: Path | None = None,
     bearer_token: str | None = None,
+    store: SQLiteActivityStore | None = None,
 ) -> FastAPI:
     dist_dir = dist_dir if dist_dir is not None else DIST_DIR
     app = FastAPI(title="a2a-bridge dashboard")
@@ -99,6 +101,7 @@ def build_dashboard_app(
         # or a browser keeps loading an old bundle after a rebuild.
         response = await call_next(request)
         if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["X-Frame-Options"] = "DENY"
             response.headers["Cache-Control"] = "no-cache"
         return response
 
@@ -124,6 +127,25 @@ def build_dashboard_app(
             secure=request.url.scheme == "https",
         )
         return response
+
+    @app.get("/api/acp/sessions")
+    def sessions():
+        return {"sessions": store.controls() if bearer_token and store else []}
+
+    @app.post("/api/acp/sessions/{request_id}")
+    async def decide(request_id: str, request: Request):
+        if not bearer_token or not store or request.headers.get("x-acp-control") != "1":
+            return JSONResponse({"detail": "Authenticated dashboard controls required"}, status_code=403)
+        if request.headers.get("origin") not in (None, str(request.base_url).rstrip("/")):
+            return JSONResponse({"detail": "Cross-origin action denied"}, status_code=403)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        decision = body.get("decision") if isinstance(body, dict) else None
+        if not isinstance(decision, str) or not store.decide(request_id, decision):
+            return JSONResponse({"detail": "Invalid or expired decision"}, status_code=409)
+        return JSONResponse({"accepted": True}, status_code=202)
 
     @app.get("/api/agents")
     async def get_agents() -> dict:

@@ -32,3 +32,31 @@ body::before { position: fixed; z-index: -1; inset: 0; content: ""; background-i
 .task-tokens:not(.muted) { color: #b8eaff; font-weight: 650; }
 .agent-acp-tag { color: #a9e7ff; border-color: #76d9ff55; background: #76d9ff10; }
 @media (max-width:480px) { .agent-grid { grid-template-columns: minmax(0,1fr); } }
+
+.usage-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .86rem; font-variant-numeric: tabular-nums; }
+.usage-table :is(th,td) { text-align: right; border-bottom: 1px solid #d8f4ff1a; overflow-wrap: anywhere; padding: .55rem .25rem; }
+.usage-table th:first-child { text-align: left; }
+.usage-table small { display: block; margin-top: .15rem; font-weight: 400; }
+.usage-table small, .usage-table thead { font-size: .72rem; color: #aec3d6; }
+.usage-table tfoot { color: #a9e7ff; font-weight: 750; background: #98deff0a; }
+.timeline { list-style: none; padding: 0 0 0 1rem; margin: .75rem 0 0 .3rem; border-left: 1px solid #a5eaff52; }
+.timeline li { position: relative; font-size: .8rem; overflow-wrap: anywhere; }
+.timeline li::before { content: ""; position: absolute; left: -1.24rem; top: .28rem; width: .42rem; height: .42rem; border-radius: 50%; background: #a5eaff; }
+.timeline time { color: #a4bdd4; margin-right: .65rem; }
+.timeline strong { text-transform: capitalize; }
+.timeline p, .session-row p { margin: .25rem 0 .75rem; color: #cfdeec; white-space: pre-wrap; }
+.session-row, .session-row fieldset { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.session-row { justify-content: space-between; padding: .9rem; border-radius: .85rem; background: #020c1f55; border: 1px solid #b9daf128; overflow-wrap: anywhere; }
+.session-row + .session-row { margin-top: .5rem; }
+.session-row .badge { margin-left: .4rem; }
+.session-row details { font-size: .78rem; line-height: 1.7; color: #a9e7ff; }
+.session-row summary { cursor: pointer; }
+.session-row code { white-space: normal; user-select: all; }
+.session-row fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
+.session-row button { border-radius: .55rem; cursor: pointer; border: 1px solid #a5eaff52; color: #e6f3ff; background: #bceaff10; padding: .65rem .8rem; font-weight: 700; }
+.session-row button.allow { color: #05182a; background: #93e0fc; }
+.session-row button:hover { border-color: #fff; }
+.session-row button:disabled { opacity: .5; cursor: wait; }
+.detail-dialog h2 { overflow-wrap: anywhere; }
+.dialog-close { flex: none; }
+.task-detail { grid-template-columns: minmax(0,1fr); }

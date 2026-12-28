@@ -26,6 +26,9 @@ class AgentEntry:
     enabled: bool = True  # False = listed on the dashboard but never contacted or used
     provider: str | None = None  # Optional provider label for grouping on the dashboard
     cwd: str | None = None
+    project: str | None = None
+    capabilities: tuple[str, ...] = ()
+    usd_per_million: dict[str, float] | None = None
 
     @property
     def is_acp(self) -> bool:
@@ -84,11 +87,24 @@ def load_registry(path: Path) -> Registry:
         if not isinstance(headers, dict):
             raise ConfigError(f'{path}: agent "{name}" has a non-object "headers"')
 
+        project = spec.get("project")
+        roles = spec.get("capabilities", [])
+        rates = spec.get("usd_per_million")
+        if project is not None and (not isinstance(project, str) or not project.strip()):
+            raise ConfigError(f'Agent "{name}" requires a nonempty project label')
+        if not isinstance(roles, list) or not all(isinstance(role, str) and role.strip() for role in roles):
+            raise ConfigError(f'Agent "{name}" capabilities must be a list of names')
+        if rates is not None and (
+            not isinstance(rates, dict) or set(rates) != {"input", "output"}
+            or not all(type(v) in (float, int) and 0 <= v <= 1e9 for v in rates.values())
+        ):
+            raise ConfigError(f'Agent "{name}" requires nonnegative input and output USD rates')
         cwd = None
-        if url.startswith("acp://"):
+        if roles or url.startswith("acp://"):
             override = os.environ.get(ENV_VAR)
             if path != DEFAULT_CONFIG_PATH and not (override and Path(override).expanduser() == path):
                 raise ConfigError(f'Agent "{name}" requires a trusted registry set with {ENV_VAR}')
+        if url.startswith("acp://"):
             cwd = spec.get("cwd")
             if not isinstance(cwd, str) or not Path(cwd).expanduser().is_absolute() or headers:
                 raise ConfigError(f'ACP agent "{name}" requires an absolute cwd and no headers')
@@ -101,6 +117,9 @@ def load_registry(path: Path) -> Registry:
             enabled=spec.get("enabled", True) is not False,
             provider=(spec.get("provider") or "").strip() or None,
             cwd=cwd,
+            project=project,
+            capabilities=tuple(roles),
+            usd_per_million=rates,
         )
 
     return Registry(path=path, agents=agents)
@@ -120,9 +139,13 @@ def save_agent(path: Path, entry: AgentEntry) -> None:
             if not isinstance(raw.get("agents"), dict):
                 raw["agents"] = {}
 
+    previous = raw["agents"].get(entry.name, {})
+    if previous.get("capabilities") or previous.get("url", "").startswith("acp://"):
+        raise ConfigError("Cannot replace a trusted agent through MCP")
+
     # keep hand-edited keys (e.g. instructions_file) when re-saving an entry
     raw["agents"][entry.name] = {
-        **raw["agents"].get(entry.name, {}),
+        **previous,
         "url": entry.url,
         "headers": entry.headers,
     }

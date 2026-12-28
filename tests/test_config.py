@@ -86,3 +86,16 @@ def test_instructions_file_loaded_and_preserved_on_save(tmp_path):
     assert load_registry(path).agents["a"].instructions_file == "/p/AGENTS.md"
     save_agent(path, AgentEntry(name="a", url="http://x:2", headers={}))
     assert json.loads(path.read_text())["agents"]["a"]["instructions_file"] == "/p/AGENTS.md"
+
+
+@pytest.mark.parametrize("invalid", [
+    {"capabilities": "review"}, {"project": 5},
+    {"usd_per_million": {"input": 2}},
+    {"usd_per_million": {"input": True, "output": 1}},
+    {"usd_per_million": {"input": 2, "output": -1}},
+])
+def test_invalid_agent_routing_and_pricing(tmp_path, invalid):
+    path = tmp_path / "agents.json"
+    path.write_text(json.dumps({"agents": {"local": {"url": "http://example.test", **invalid}}}))
+    with pytest.raises(ConfigError):
+        load_registry(path)

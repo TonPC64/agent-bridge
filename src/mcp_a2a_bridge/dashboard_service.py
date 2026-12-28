@@ -104,6 +104,7 @@ def build_poll_task(
                     created_at=row["created_at"],
                     updated_at=row["updated_at"],
                     usage=row.get("usage"),
+                    details=row.get("details"),
                     source=row.get(
                         "source",
                         row["agent"]
@@ -163,7 +164,7 @@ def main() -> None:
 
     store = SQLiteActivityStore(resolve_activity_db_path())
     activity = ActivityLog()
-    app = build_dashboard_app(registry, activity, bearer_token=bearer_token)
+    app = build_dashboard_app(registry, activity, bearer_token=bearer_token, store=store)
 
     async def _serve() -> None:
         aliases = registry.http_aliases()
