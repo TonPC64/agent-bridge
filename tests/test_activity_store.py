@@ -125,3 +125,21 @@ def test_existing_database_gains_origin_columns(tmp_path):
     store.upsert(_entry("t1", 1.0, source="copilot", destination="codex"))
 
     assert store.get("t1")["source"] == "copilot"
+
+
+def test_usage_survives_migration_restart_and_a_poll_without_counts(tmp_path):
+    path = tmp_path / "activity.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TABLE activity (id TEXT PRIMARY KEY, agent TEXT, kind TEXT, state TEXT, "
+            "text TEXT, created_at REAL, updated_at REAL)"
+        )
+        db.execute("INSERT INTO activity VALUES ('old', 'a', 'get_task', 'completed', 'ok', 1, 1)")
+    store = SQLiteActivityStore(path)
+    assert "usage" not in store.get("old")
+    store.upsert(_entry("t1", 2, usage={"input_tokens": 7, "output_tokens": 0, "extra": "omit"}))
+    other = SQLiteActivityStore(path)
+    other.upsert(_entry("t1", 3, kind="get_task"))
+    assert other.list()[0]["usage"] == {"input_tokens": 7, "output_tokens": 0, "total_tokens": 7}
+    other.upsert(_entry("t1", 4, usage={"total_tokens": 12}))
+    assert store.get("t1")["usage"] == {"total_tokens": 12}

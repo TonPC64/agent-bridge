@@ -32,7 +32,11 @@ async def test_copilot_executor_writes_shared_sqlite_and_dashboard_reads_it(monk
     monkeypatch.setattr(executor_mod, "build_activity_writer", lambda destination: writer)
 
     async def run(*args, **kwargs):
-        yield {"type": "result"}, CopilotResult(text="done", exit_code=0)
+        event = {"type": "result", "exitCode": 0, "usage": {"modelMetrics": {
+            "a": {"usage": {"inputTokens": 60, "cacheReadTokens": 40, "outputTokens": 5}},
+            "b": {"usage": {"inputTokens": 20, "outputTokens": 0}},
+        }}}
+        yield event, executor_mod.apply_event(event, CopilotResult(text="done"))
 
     monkeypatch.setattr(executor_mod, "run_copilot", run)
     await CopilotExecutor("/tmp").execute(Context(), Queue())
@@ -45,6 +49,7 @@ async def test_copilot_executor_writes_shared_sqlite_and_dashboard_reads_it(monk
     assert task["destination"] == "copilot"
     assert task["source"] == "remote"
     assert task["state"] == "completed"
+    assert task["usage"] == {"input_tokens": 80, "output_tokens": 5, "total_tokens": 85}
 
 
 def test_copilot_writer_uses_shared_activity_schema(tmp_path):

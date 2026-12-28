@@ -72,7 +72,8 @@ class EchoExecutor(AgentExecutor):
             )
             return
 
-        await updater.complete(updater.new_agent_message([Part(text=f"echo: {text}")]))
+        metadata = {"usage": {"input_tokens": 12, "output_tokens": 3}} if text == "usage" else None
+        await updater.complete(updater.new_agent_message([Part(text=f"echo: {text}")], metadata=metadata))
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
         return None

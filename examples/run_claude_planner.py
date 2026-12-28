@@ -25,6 +25,11 @@ from mcp_a2a_bridge.agent_gate import disabled_reason
 from mcp_a2a_bridge.activity_writer import ActivityWriter, build_activity_writer
 from mcp_a2a_bridge.sqlite_task_store import SQLiteTaskStore
 
+if __package__:
+    from .claude_result import claude_reply
+else:
+    from claude_result import claude_reply
+
 PORT = 9015
 DEFAULT_WORKSPACE = Path.home() / "WorkSpace"
 MODEL = "claude-opus-5-5[1m]"  # [1m] = 1M-token context window
@@ -40,16 +45,6 @@ _claude_path = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "c
 CLAUDE_BIN = str(Path(_claude_path).expanduser().resolve())
 
 
-def _process_reply(stdout: bytes, stderr: bytes, returncode: int) -> str:
-    """Return useful diagnostics from a Claude subprocess."""
-    output = stdout.decode(errors="replace").strip()
-    diagnostics = stderr.decode(errors="replace").strip()
-    if returncode == 0:
-        return output or diagnostics or "Claude returned no plan text."
-    detail = diagnostics or output or "Claude exited without an error message."
-    return f"Claude exited with status {returncode}: {detail}"
-
-
 def build_command(prompt: str) -> list[str]:
     return [
         CLAUDE_BIN,
@@ -60,6 +55,7 @@ def build_command(prompt: str) -> list[str]:
         "--allowedTools", "Read,Grep,Glob",
         "--model", MODEL,
         "--effort", EFFORT,
+        "--output-format", "json",
         "--no-session-persistence",
     ]
 
@@ -99,11 +95,13 @@ class ClaudePlannerExecutor(AgentExecutor):
             activity_writer if activity_writer is not None else build_activity_writer("claude_planner")
         )
 
-    def _record_activity(self, task_id: str, source: str, state: str, text: str) -> None:
+    def _record_activity(
+        self, task_id: str, source: str, state: str, text: str, usage: dict[str, int] | None = None
+    ) -> None:
         if self._activity_writer is None:
             return
         try:
-            self._activity_writer.record(task_id, source=source, state=state, text=text)
+            self._activity_writer.record(task_id, source=source, state=state, text=text, usage=usage)
         except Exception:
             pass
 
@@ -181,14 +179,18 @@ class ClaudePlannerExecutor(AgentExecutor):
             if task.id in self._cancelled:
                 return
             assert process.returncode is not None
-            reply = _process_reply(stdout, stderr, process.returncode)
-            event = updater.new_agent_message([Part(text=reply)])
+            reply, usage = claude_reply(
+                stdout, stderr, process.returncode, "Claude returned no plan text."
+            )
+            event = updater.new_agent_message(
+                [Part(text=reply)], metadata={"usage": usage} if usage else None
+            )
             if process.returncode == 0:
                 await updater.complete(event)
-                self._record_activity(task.id, source, "completed", reply)
+                self._record_activity(task.id, source, "completed", reply, usage)
             else:
                 await updater.failed(event)
-                self._record_activity(task.id, source, "failed", reply)
+                self._record_activity(task.id, source, "failed", reply, usage)
         except asyncio.CancelledError:
             if process is not None and process.returncode is None:
                 process.kill()

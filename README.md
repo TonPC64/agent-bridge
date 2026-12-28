@@ -232,6 +232,25 @@ uv run a2a-mcp-bridge-dashboard
 It listens only on `127.0.0.1:9100` by default. Open
 `http://127.0.0.1:9100` on the same machine.
 
+### Token usage per task
+
+Each task shows the latest token count reported by its agent. Open **view details**
+or **view more** for input, output, and total tokens. A reported zero appears as
+**0 tokens**. Older tasks and agents that omit usage show **Tokens not reported**.
+
+The bundled Codex CLI, Claude Code, Copilot CLI, and Antigravity CLI examples
+forward usage when available. Other A2A agents can attach a task-level snapshot
+to the task or its response message, for example
+
+```json
+{"metadata": {"usage": {"input_tokens": 1200, "output_tokens": 300, "total_tokens": 1500}}}
+```
+
+If the agent omits the total, the bridge adds input and output when both are
+available. Repeated updates replace the previous count for that task. On an
+existing installation, rebuild the dashboard and restart the dashboard,
+bridge, and updated agents. Keep `A2A_BRIDGE_DASHBOARD=1` enabled on the bridge.
+
 ### Frontend mock data
 
 To run the dashboard UI without the Python service or SSE, use the opt-in mock

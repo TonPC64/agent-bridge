@@ -320,6 +320,7 @@ async def test_poll_task_merges_real_temp_hermes_audit_into_api_output(tmp_path)
                 "peer": "codex",
                 "task_id": "task-test",
                 "summary": "Inspect the dashboard",
+                "usage": {"prompt_tokens": 42, "completion_tokens": 8, "other": "omit"},
             }
         )
         + "\n"
@@ -331,6 +332,7 @@ async def test_poll_task_merges_real_temp_hermes_audit_into_api_output(tmp_path)
     entries = await activity.list()
     assert [entry.id for entry in entries] == ["hermes:task-test"]
     assert entries[0].state == "recorded"
+    assert entries[0].usage == {"input_tokens": 42, "output_tokens": 8, "total_tokens": 50}
     assert subscriber.get(timeout=1)["tasks"][0]["id"] == "hermes:task-test"
     activity.unsubscribe(subscriber)
 

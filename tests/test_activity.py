@@ -191,6 +191,7 @@ async def test_record_with_replaces_task_id_removes_placeholder_row_from_store(t
         kind="send_message",
         state="working",
         text="sending",
+        usage={"total_tokens": 20},
     )
     await log.record(
         task_id="real-task-1",
@@ -203,6 +204,7 @@ async def test_record_with_replaces_task_id_removes_placeholder_row_from_store(t
 
     assert store.get("placeholder-1") is None
     assert [e["id"] for e in store.list()] == ["real-task-1"]
+    assert store.get("real-task-1")["usage"] == {"total_tokens": 20}
 
 
 class _UpsertFailingStore:

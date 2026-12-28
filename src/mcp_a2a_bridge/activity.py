@@ -13,6 +13,7 @@ from typing import Any
 
 from mcp_a2a_bridge.snapshots import SnapshotSubscribers
 from mcp_a2a_bridge.activity_store import SQLiteActivityStore
+from mcp_a2a_bridge.usage import token_usage
 
 TEXT_PREVIEW_LIMIT = 4000
 STORE_RETRY_COOLDOWN = 30.0
@@ -29,6 +30,21 @@ class TaskActivity:
     updated_at: float
     source: str = ""
     destination: str = ""
+    usage: dict[str, int] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "agent": self.agent,
+            "kind": self.kind,
+            "state": self.state,
+            "text": self.text,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            **({"source": self.source} if self.source else {}),
+            **({"destination": self.destination} if self.destination else {}),
+            **({"usage": self.usage} if self.usage else {}),
+        }
 
 
 class ActivityLog:
@@ -68,6 +84,7 @@ class ActivityLog:
         text: str,
         replaces_task_id: str | None = None,
         source: str = "",
+        usage: dict[str, int] | None = None,
     ) -> TaskActivity:
         with self._lock:
             key = task_id or uuid.uuid4().hex
@@ -88,6 +105,9 @@ class ActivityLog:
                     self._entries.popitem(last=False)  # evict oldest
                 created_at = now
 
+            usage = token_usage(usage)
+            if not existing and replaced and not usage:
+                usage = replaced.usage
             entry = TaskActivity(
                 id=key,
                 agent=agent,
@@ -97,22 +117,13 @@ class ActivityLog:
                 created_at=created_at,
                 updated_at=now,
                 source=source,
+                usage=usage or (existing.usage if existing else None),
             )
             self._entries[key] = entry
             if self._store is not None and now >= self._store_paused_until:
                 try:
-                    self._store.upsert(
-                        {
-                            "id": entry.id,
-                            "agent": entry.agent,
-                            "source": entry.source,
-                            "kind": entry.kind,
-                            "state": entry.state,
-                            "text": entry.text,
-                            "created_at": entry.created_at,
-                            "updated_at": entry.updated_at,
-                        }
-                    )
+                    # A poll without counts must preserve newer usage from other writers.
+                    self._store.upsert({**entry.to_dict(), "usage": usage})
                     if replaced is not None:
                         self._store.delete(replaces_task_id)
                     self._store_failure_reported = False
@@ -170,20 +181,5 @@ class ActivityLog:
     def subscriber_count(self) -> int:
         return self._subscribers.count
 
-    def _snapshot_locked(self) -> dict[str, list[dict[str, str | float]]]:
-        return {
-            "tasks": [
-                {
-                    "id": entry.id,
-                    "agent": entry.agent,
-                    "kind": entry.kind,
-                    "state": entry.state,
-                    "text": entry.text,
-                    "created_at": entry.created_at,
-                    "updated_at": entry.updated_at,
-                    **({"source": entry.source} if entry.source else {}),
-                    **({"destination": entry.destination} if entry.destination else {}),
-                }
-                for entry in reversed(self._entries.values())
-            ]
-        }
+    def _snapshot_locked(self) -> dict[str, list[dict[str, Any]]]:
+        return {"tasks": [entry.to_dict() for entry in reversed(self._entries.values())]}

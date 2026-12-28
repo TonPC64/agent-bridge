@@ -234,11 +234,17 @@ async def test_task_stream_sends_initial_snapshot_and_record_update():
     assert await next_event(response) == ("tasks", {"tasks": []})
 
     await activity.record(
-        task_id="t1", agent="planner", kind="send_message", state="completed", text="done"
+        task_id="t1", agent="planner", kind="send_message", state="completed", text="done",
+        usage={"total_tokens": 42},
     )
     event, data = await next_event(response)
     assert event == "tasks"
     assert data["tasks"][0]["id"] == "t1"
+    assert data["tasks"][0]["usage"] == {"total_tokens": 42}
+    assert data == TestClient(app).get("/api/tasks").json()
+    await activity.record(task_id="t1", agent="planner", kind="get_task", state="completed", text="done")
+    _, data = await next_event(response)
+    assert data["tasks"][0]["usage"] == {"total_tokens": 42}
 
     await response.body_iterator.aclose()
 
