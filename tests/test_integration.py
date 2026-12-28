@@ -7,6 +7,7 @@ import httpx
 import pytest
 import uvicorn
 
+from mcp_a2a_bridge.activity import ActivityLog
 from mcp_a2a_bridge.config import AgentEntry, Registry
 from mcp_a2a_bridge.registry import AgentRegistry
 from mcp_a2a_bridge.server import build_server
@@ -160,3 +161,19 @@ async def test_unreachable_agent_does_not_break_other_agents(echo_agent_url, tmp
     assert agents["echo"]["reachable"] is True
     assert agents["dead"]["reachable"] is False
     assert agents["dead"]["error"]
+
+
+async def test_reported_usage_reaches_activity_on_send_and_poll(echo_agent_url):
+    registry = AgentRegistry(Registry(path=None, agents={
+        "echo": AgentEntry(name="echo", url=echo_agent_url, headers={})
+    }))
+    activity = ActivityLog()
+    server = build_server(registry, activity)
+    reply = payload(await server.call_tool("a2a_send_message", {"agent": "echo", "message": "usage"}))
+    expected = {"input_tokens": 12, "output_tokens": 3, "total_tokens": 15}
+    assert reply["text"] == "echo: usage" and "usage" not in reply
+    assert (await activity.list())[0].usage == expected
+
+    fresh = ActivityLog()
+    await build_server(registry, fresh).call_tool("a2a_get_task", {"agent": "echo", "task_id": reply["task_id"]})
+    assert (await fresh.list())[0].usage == expected

@@ -44,7 +44,9 @@ class ActivityWriter:
             pass
         return self.default_source
 
-    def record(self, task_id: str, *, source: str, state: str, text: str) -> None:
+    def record(
+        self, task_id: str, *, source: str, state: str, text: str, usage: dict[str, int] | None = None
+    ) -> None:
         if time.time() < self._paused_until:
             return
         try:
@@ -58,6 +60,7 @@ class ActivityWriter:
                     "kind": "a2a_receive",
                     "state": _bounded(state, "working"),
                     "text": str(text).replace("\x00", "")[:TEXT_PREVIEW_LIMIT],
+                    "usage": usage,
                     "created_at": now,
                     "updated_at": now,
                 }

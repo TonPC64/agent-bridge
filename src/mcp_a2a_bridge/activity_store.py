@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from pathlib import Path
+
+from mcp_a2a_bridge.usage import token_usage
 
 DEFAULT_ACTIVITY_DB = Path.home() / ".config" / "a2a-bridge" / "activity.sqlite3"
 
@@ -50,10 +53,13 @@ class SQLiteActivityStore:
                 )
                 """
             )
+            connection.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in connection.execute("PRAGMA table_info(activity)")}
             for name in ("source", "destination"):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE activity ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+            if "usage" not in columns:
+                connection.execute("ALTER TABLE activity ADD COLUMN usage TEXT")
             connection.commit()
 
     def _connect(self) -> sqlite3.Connection:
@@ -80,11 +86,13 @@ class SQLiteActivityStore:
 
     def upsert(self, entry: dict) -> None:
         entry = {"source": "", "destination": "", **entry}
+        usage = token_usage(entry.get("usage"))
+        entry["usage"] = json.dumps(usage) if usage else None
         with self._connect() as connection:
             connection.execute(
                 """
-                INSERT INTO activity(id, agent, source, destination, kind, state, text, created_at, updated_at)
-                VALUES (:id, :agent, :source, :destination, :kind, :state, :text, :created_at, :updated_at)
+                INSERT INTO activity(id, agent, source, destination, kind, state, text, created_at, updated_at, usage)
+                VALUES (:id, :agent, :source, :destination, :kind, :state, :text, :created_at, :updated_at, :usage)
                 ON CONFLICT(id) DO UPDATE SET
                     agent=excluded.agent,
                     source=excluded.source,
@@ -92,6 +100,7 @@ class SQLiteActivityStore:
                     kind=excluded.kind,
                     state=excluded.state,
                     text=excluded.text,
+                    usage=COALESCE(excluded.usage, activity.usage),
                     updated_at=excluded.updated_at
                 """,
                 entry,
@@ -102,7 +111,7 @@ class SQLiteActivityStore:
     def get(self, entry_id: str) -> dict | None:
         with self._connect() as connection:
             row = connection.execute(
-                "SELECT id, agent, source, destination, kind, state, text, created_at, updated_at "
+                "SELECT id, agent, source, destination, kind, state, text, created_at, updated_at, usage "
                 "FROM activity WHERE id = ?",
                 (entry_id,),
             ).fetchone()
@@ -113,7 +122,7 @@ class SQLiteActivityStore:
     def list(self) -> list[dict]:
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT id, agent, source, destination, kind, state, text, created_at, updated_at "
+                "SELECT id, agent, source, destination, kind, state, text, created_at, updated_at, usage "
                 "FROM activity ORDER BY updated_at DESC"
             ).fetchall()
         return [self._row_to_dict(row) for row in rows]
@@ -125,8 +134,14 @@ class SQLiteActivityStore:
 
     @staticmethod
     def _row_to_dict(row: tuple) -> dict:
-        keys = ("id", "agent", "source", "destination", "kind", "state", "text", "created_at", "updated_at")
+        keys = ("id", "agent", "source", "destination", "kind", "state", "text", "created_at", "updated_at", "usage")
         entry = dict(zip(keys, row))
+        if raw := entry.pop("usage"):
+            try:
+                if usage := token_usage(json.loads(raw)):
+                    entry["usage"] = usage
+            except (ValueError, TypeError):
+                pass
         if not entry["source"]:
             entry.pop("source")
         if not entry["destination"]:

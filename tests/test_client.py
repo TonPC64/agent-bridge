@@ -316,3 +316,30 @@ async def test_consume_stream_preserves_incoming_task_id_when_stream_is_silent()
 
     assert result.task_id == "given"
     assert result.context_id == "ctx"
+
+
+async def test_stream_usage_is_a_snapshot_and_survives_an_empty_final_update():
+    first = task_chunk("t1", TaskState.TASK_STATE_WORKING)
+    first.task.metadata.update({"usage": {"totalTokens": 5}})
+    second = status_chunk("t1", TaskState.TASK_STATE_WORKING)
+    second.status_update.metadata.update({"usage": {"prompt_tokens": 8, "completion_tokens": 2}})
+    final = status_chunk("t1", TaskState.TASK_STATE_COMPLETED, "done")
+    final.status_update.status.message.metadata.update({"usage": {"total_tokens": -1, "input_tokens": True}})
+    updates = []
+
+    async def record(result):
+        updates.append(result.usage)
+
+    result = await consume_stream(as_stream([first, second, final]), None, None, on_update=record)
+    counts = {"input_tokens": 8, "output_tokens": 2, "total_tokens": 10}
+    assert updates == [{"total_tokens": 5}, counts, counts]
+    assert result.usage == counts
+    assert "usage" not in result.to_dict()
+
+
+async def test_direct_message_accepts_only_valid_reported_counts():
+    message = Message(metadata={"usage": {
+        "input_tokens": 1.5, "output_tokens": "5", "total_tokens": 0, "unrelated": "omit"
+    }})
+    result = await consume_stream(as_stream([StreamResponse(message=message)]), None, None)
+    assert result.usage == {"total_tokens": 0}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import shlex
 import shutil
@@ -23,6 +24,7 @@ from a2a.server.tasks import TaskUpdater
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill, Part
 from fastapi import FastAPI
 from mcp_a2a_bridge.agent_gate import disabled_reason
+from mcp_a2a_bridge.usage import token_usage
 from mcp_a2a_bridge.sqlite_task_store import SQLiteTaskStore
 from mcp_a2a_bridge.activity_writer import ActivityWriter, build_activity_writer
 
@@ -96,17 +98,40 @@ def build_card(port: int) -> AgentCard:
     )
 
 
+def codex_reply(stdout: bytes) -> tuple[str, dict[str, int] | None]:
+    reply = ""
+    usage = None
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        item = event.get("item")
+        if event.get("type") == "item.completed" and isinstance(item, dict):
+            if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
+                reply = item["text"].strip()
+        elif event.get("type") == "turn.completed":
+            usage = token_usage(event.get("usage"))
+        elif event.get("type") == "error" and isinstance(event.get("message"), str):
+            reply = event["message"]
+    return reply, usage
+
+
 class CodexExecutor(AgentExecutor):
     def __init__(self, activity_writer: ActivityWriter | None = None) -> None:
         self._processes: dict[str, asyncio.subprocess.Process] = {}
         self._cancelled: set[str] = set()
         self._activity_writer = activity_writer if activity_writer is not None else build_activity_writer("codex_co_dev")
 
-    def _record_activity(self, task_id: str, source: str, state: str, text: str) -> None:
+    def _record_activity(
+        self, task_id: str, source: str, state: str, text: str, usage: dict[str, int] | None = None
+    ) -> None:
         if self._activity_writer is None:
             return
         try:
-            self._activity_writer.record(task_id, source=source, state=state, text=text)
+            self._activity_writer.record(task_id, source=source, state=state, text=text, usage=usage)
         except Exception:
             pass
 
@@ -149,6 +174,7 @@ class CodexExecutor(AgentExecutor):
         command = [
             CODEX_BIN,
             "exec",
+            "--json",
             "--sandbox",
             "workspace-write",
             "--color",
@@ -203,14 +229,19 @@ class CodexExecutor(AgentExecutor):
             stdout, stderr = await communicate_task
             if task.id in self._cancelled:
                 return
-            reply = stdout.decode().strip() if process.returncode == 0 else stderr.decode().strip()
-            event = updater.new_agent_message([Part(text=reply or "Codex returned no response.")])
+            reply, usage = codex_reply(stdout)
+            if process.returncode != 0:
+                reply = stderr.decode(errors="replace").strip() or reply
+            reply = reply or "Codex returned no response."
+            event = updater.new_agent_message(
+                [Part(text=reply)], metadata={"usage": usage} if usage else None
+            )
             if process.returncode == 0:
                 await updater.complete(event)
-                self._record_activity(task.id, source, "completed", reply or "Codex returned no response.")
+                self._record_activity(task.id, source, "completed", reply, usage)
             else:
                 await updater.failed(event)
-                self._record_activity(task.id, source, "failed", reply or "Codex returned no response.")
+                self._record_activity(task.id, source, "failed", reply, usage)
         except asyncio.CancelledError:
             if process is not None:
                 await self._stop_process(process)

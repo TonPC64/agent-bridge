@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from mcp_a2a_bridge.activity import TEXT_PREVIEW_LIMIT
+from mcp_a2a_bridge.usage import token_usage
 
 DEFAULT_HERMES_AUDIT_PATH = Path.home() / ".hermes" / "a2a_audit.jsonl"
 MAX_AUDIT_BYTES = 1_000_000
@@ -117,6 +118,8 @@ def list_hermes_audit_entries(
             "created_at": float(timestamp),
             "updated_at": float(timestamp),
         }
+        if usage := token_usage(row.get("usage")):
+            latest[entry_id]["usage"] = usage
     return sorted(latest.values(), key=lambda entry: entry["updated_at"], reverse=True)[:MAX_TASKS]
 
 

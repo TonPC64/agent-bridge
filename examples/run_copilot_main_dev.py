@@ -23,6 +23,7 @@ from fastapi import FastAPI
 
 from mcp_a2a_bridge.agent_gate import disabled_reason
 from mcp_a2a_bridge.activity_writer import build_activity_writer
+from mcp_a2a_bridge.usage import token_usage
 
 COPILOT_BIN = "copilot"
 DEFAULT_PORT = 9010
@@ -42,6 +43,7 @@ class CopilotResult:
     exit_code: int | None = None
     files_modified: list[str] = field(default_factory=list)
     error: str = ""
+    usage: dict[str, int] | None = None
 
     @property
     def ok(self) -> bool:
@@ -84,6 +86,22 @@ def event_progress(event: dict) -> str | None:
     return None
 
 
+def copilot_usage(raw: dict) -> dict[str, int] | None:
+    if counts := token_usage(raw):
+        return counts
+    metrics = raw.get("modelMetrics")
+    if not isinstance(metrics, dict) or not metrics:
+        return None
+    inputs = outputs = 0
+    for model in metrics.values():
+        usage = token_usage(model.get("usage")) if isinstance(model, dict) else None
+        if not usage or "input_tokens" not in usage or "output_tokens" not in usage:
+            return None
+        inputs += usage["input_tokens"]
+        outputs += usage["output_tokens"]
+    return token_usage({"input_tokens": inputs, "output_tokens": outputs})
+
+
 def apply_event(event: dict, result: CopilotResult) -> CopilotResult:
     data = event.get("data") or {}
     if event.get("type") == "assistant.message" and data.get("content"):
@@ -94,7 +112,10 @@ def apply_event(event: dict, result: CopilotResult) -> CopilotResult:
     elif event.get("type") == "result":
         result.session_id = event.get("sessionId") or result.session_id
         result.exit_code = event.get("exitCode")
-        result.files_modified = list(((event.get("usage") or {}).get("codeChanges") or {}).get("filesModified") or [])
+        usage = event.get("usage")
+        if isinstance(usage, dict):
+            result.usage = copilot_usage(usage)
+            result.files_modified = list((usage.get("codeChanges") or {}).get("filesModified") or [])
     return result
 
 
@@ -165,9 +186,11 @@ class CopilotExecutor(AgentExecutor):
         self._default_cwd, self._timeout_s = default_cwd, timeout_s
         self._activity = build_activity_writer("copilot_main_dev")
 
-    def _record(self, task_id: str, *, state: str, text: str, source: str = "remote") -> None:
+    def _record(
+        self, task_id: str, *, state: str, text: str, source: str = "remote", usage: dict[str, int] | None = None
+    ) -> None:
         if self._activity:
-            self._activity.record(task_id, source=source, state=state, text=text)
+            self._activity.record(task_id, source=source, state=state, text=text, usage=usage)
 
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
         task = context.current_task
@@ -198,6 +221,7 @@ class CopilotExecutor(AgentExecutor):
             return
         result = CopilotResult(session_id=session_uuid(task.context_id))
         last_note = ""
+        completed = False
         try:
             async for event, result in run_copilot(prompt, cwd, result.session_id, timeout_s=self._timeout_s, provider=provider):
                 if (note := event_progress(event)) and note != last_note:
@@ -213,12 +237,16 @@ class CopilotExecutor(AgentExecutor):
             reply = f"Copilot run failed: {exc}"
         else:
             reply = format_reply(result)
-            if result.ok:
-                await updater.complete(updater.new_agent_message([Part(text=reply)]))
-                self._record(task.id, source=source, state="completed", text=reply)
-                return
-        await updater.failed(updater.new_agent_message([Part(text=reply)]))
-        self._record(task.id, source=source, state="failed", text=reply)
+            completed = result.ok
+        message = updater.new_agent_message(
+            [Part(text=reply)], metadata={"usage": result.usage} if result.usage else None
+        )
+        if completed:
+            await updater.complete(message)
+            self._record(task.id, source=source, state="completed", text=reply, usage=result.usage)
+        else:
+            await updater.failed(message)
+            self._record(task.id, source=source, state="failed", text=reply, usage=result.usage)
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
         return None

@@ -34,6 +34,9 @@ export const mockTasks: TaskActivity[] = Array.from({ length: 28 }, (_, index) =
     kind: kinds[index % kinds.length],
     state: states[index % states.length],
     text: messages[index % messages.length],
+    usage: states[index % states.length] === "completed"
+      ? { input_tokens: 1200 + offset, output_tokens: 384, total_tokens: 1584 + offset }
+      : undefined,
     created_at: now - offset - 45,
     updated_at: now - offset,
   };

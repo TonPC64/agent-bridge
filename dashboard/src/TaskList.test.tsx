@@ -89,6 +89,32 @@ describe("TaskList", () => {
     expect(row.querySelector("time")).toHaveAttribute("dateTime", "2023-11-14T22:13:25.000Z");
   });
 
+  it("updates token counts in the row and open details when a task completes", () => {
+    const task = {
+      id: "live", agent: "planner", kind: "send_message", state: "working",
+      text: "checking", created_at: 1, updated_at: 1,
+    };
+    const { rerender } = render(<TaskList tasks={[task]} />);
+    expect(screen.getByText("Tokens not reported")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("View full task details for live"));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Not reported");
+
+    const usage = { input_tokens: 1234, output_tokens: 0, total_tokens: 1234 };
+    rerender(<TaskList tasks={[{ ...task, state: "completed", usage }]} />);
+    expect(screen.getByText(`${(1234).toLocaleString()} tokens`)).toBeInTheDocument();
+    const details = within(dialog);
+    expect(details.getByText("Total tokens").nextElementSibling).toHaveTextContent((1234).toLocaleString());
+    expect(details.getByText("Input tokens").nextElementSibling).toHaveTextContent((1234).toLocaleString());
+    expect(details.getByText("Output tokens").nextElementSibling).toHaveTextContent("0");
+    rerender(<TaskList tasks={[{ ...task, usage: { total_tokens: 0 } }]} />);
+    expect(screen.getByText("0 tokens")).toBeInTheDocument();
+    expect(details.getByText("Input tokens").nextElementSibling).toHaveTextContent("Not reported");
+    rerender(<TaskList tasks={[{ ...task, usage: { output_tokens: 54 } }]} />);
+    expect(screen.getByText("54 output tokens")).toBeInTheDocument();
+    expect(details.getByText("Total tokens").nextElementSibling).toHaveTextContent("Not reported");
+  });
+
   it("renders source and destination as labelled participant tags", () => {
     render(
       <TaskList
@@ -184,8 +210,8 @@ describe("TaskList", () => {
     expect(dialog).toHaveTextContent("Route");
     expect(dialog).toHaveTextContent("Created");
     expect(dialog).toHaveTextContent("Updated");
-    expect(dialog.querySelectorAll("dt")).toHaveLength(10);
-    expect(dialog.querySelectorAll("dd")).toHaveLength(10);
+    expect(dialog.querySelectorAll("dt")).toHaveLength(11);
+    expect(dialog.querySelectorAll("dd")).toHaveLength(11);
     expect(dialog.querySelectorAll("time")).toHaveLength(2);
     fireEvent.click(dialog);
     expect(screen.queryByRole("dialog", { name: "Task task-long-1234567890 details" })).not.toBeInTheDocument();

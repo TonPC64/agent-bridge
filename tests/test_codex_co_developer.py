@@ -12,6 +12,12 @@ from a2a.types import Message, Part, Role, Task
 
 from examples import run_codex_co_developer as codex_module
 
+CODEX_OUTPUT = (
+    b'{"type":"item.completed","item":{"type":"command_execution","aggregated_output":"omit"}}\n'
+    b'{"type":"item.completed","item":{"type":"agent_message","text":"done"}}\n'
+    b'{"type":"turn.completed","usage":{"input_tokens":12,"cached_input_tokens":4,"output_tokens":6}}'
+)
+
 
 def _free_port() -> int:
     with socket.socket() as sock:
@@ -80,7 +86,7 @@ async def test_codex_executor_sends_heartbeats_until_completion(monkeypatch):
         async def communicate(self):
             await release.wait()
             self.returncode = 0
-            return b"done", b""
+            return CODEX_OUTPUT, b""
 
         async def wait(self):
             self.returncode = -15
@@ -95,7 +101,7 @@ async def test_codex_executor_sends_heartbeats_until_completion(monkeypatch):
         def __init__(self, *args):
             pass
 
-        def new_agent_message(self, parts):
+        def new_agent_message(self, parts, metadata=None):
             return parts
 
         async def start_work(self, message=None):
@@ -138,7 +144,7 @@ async def test_codex_executor_records_received_and_completed_activity(monkeypatc
 
         async def communicate(self):
             self.returncode = 0
-            return b"done", b""
+            return CODEX_OUTPUT, b""
 
         async def wait(self):
             return None
@@ -153,14 +159,14 @@ async def test_codex_executor_records_received_and_completed_activity(monkeypatc
         def __init__(self, *args):
             pass
 
-        def new_agent_message(self, parts):
-            return parts
+        def new_agent_message(self, parts, metadata=None):
+            return parts, metadata
 
         async def start_work(self, message=None):
             pass
 
         async def complete(self, message):
-            pass
+            completions.append(message)
 
         async def failed(self, message):
             pass
@@ -176,13 +182,16 @@ async def test_codex_executor_records_received_and_completed_activity(monkeypatc
 
         def record(self, task_id, **kwargs):
             self.calls.append((task_id, kwargs["state"], kwargs["source"]))
+            self.usage = kwargs.get("usage")
 
     async def create_process(*args, **kwargs):
+        assert "--json" in args[-1]
         return FakeProcess()
 
     monkeypatch.setattr(codex_module, "TaskUpdater", FakeUpdater)
     monkeypatch.setattr(codex_module.asyncio, "create_subprocess_exec", create_process)
     monkeypatch.setattr(codex_module, "CODEX_BIN", sys.executable)
+    completions = []
     writer = Writer()
     context = SimpleNamespace(
         current_task=Task(id="t1", context_id="c1"),
@@ -191,6 +200,8 @@ async def test_codex_executor_records_received_and_completed_activity(monkeypatc
 
     await codex_module.CodexExecutor(activity_writer=writer).execute(context, SimpleNamespace())
 
+    assert writer.usage == {"input_tokens": 12, "output_tokens": 6, "total_tokens": 18}
+    assert completions == [([Part(text="done")], {"usage": writer.usage})]
     assert writer.calls == [("t1", "working", "copilot"), ("t1", "completed", "copilot")]
 
 

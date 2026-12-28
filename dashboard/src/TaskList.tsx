@@ -11,6 +11,7 @@ export interface TaskActivity {
   updated_at: number;
   source?: string;
   destination?: string;
+  usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
 }
 
 export function formatRelativeTime(epochSeconds: number, nowSeconds = Date.now() / 1000): string {
@@ -35,6 +36,13 @@ function taskValue(value: string | undefined, fallback: string): string {
   return value?.trim() || fallback;
 }
 
+function tokenSummary(usage: TaskActivity["usage"]): string {
+  if (usage?.total_tokens != null) return `${usage.total_tokens.toLocaleString()} tokens`;
+  if (usage?.input_tokens != null) return `${usage.input_tokens.toLocaleString()} input tokens`;
+  if (usage?.output_tokens != null) return `${usage.output_tokens.toLocaleString()} output tokens`;
+  return "Tokens not reported";
+}
+
 function TaskDetail({ task }: { task: TaskActivity }) {
   const agent = taskValue(task.agent, "Unavailable");
   const source = taskValue(task.source, agent);
@@ -49,6 +57,13 @@ function TaskDetail({ task }: { task: TaskActivity }) {
       <div><dt>Status</dt><dd><span className={`badge badge-${taskValue(task.state, "unknown")}`}>{taskValue(task.state, "unknown")}</span></dd></div>
       <div><dt>Activity kind</dt><dd><span className="kind-label">{taskValue(task.kind, "Unavailable")}</span></dd></div>
       <div className="task-detail-wide"><dt>Handling agent</dt><dd>{agent}</dd></div>
+    </dl></section>
+    <section className="task-detail-section" aria-label="Token usage"><dl className="task-detail-list">
+      <div className="task-detail-wide"><dt>Total tokens</dt><dd>{task.usage?.total_tokens?.toLocaleString() ?? "Not reported"}</dd></div>
+      {task.usage && <>
+        <div><dt>Input tokens</dt><dd>{task.usage.input_tokens?.toLocaleString() ?? "Not reported"}</dd></div>
+        <div><dt>Output tokens</dt><dd>{task.usage.output_tokens?.toLocaleString() ?? "Not reported"}</dd></div>
+      </>}
     </dl></section>
     <section className="task-detail-section" aria-label="Participant route"><dl className="task-detail-list">
       <div><dt>Source participant</dt><dd>{source}</dd></div>
@@ -68,7 +83,8 @@ export function truncateTaskText(text: string, maxLength = 140): string {
 }
 
 export function TaskList({ tasks }: { tasks: TaskActivity[] }) {
-  const [selectedTask, setSelectedTask] = useState<TaskActivity | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedTask = tasks.find((task) => task.id === selectedId);
   const [visibleCount, setVisibleCount] = useState(10);
 
   useEffect(() => {
@@ -112,10 +128,13 @@ export function TaskList({ tasks }: { tasks: TaskActivity[] }) {
             <th className="task-log" scope="row">
               <code title={task.id} aria-label={`Full task ID: ${task.id}`}>{task.id.slice(0, 8)}</code>
               {detail ? <span className="task-text">{preview}</span> : <span className="muted">No details yet</span>}
-              <button type="button" className="detail-trigger" aria-label={`View full task details for ${task.id}`} onClick={() => setSelectedTask(task)}>{hasMoreDetail ? "… view more" : "view details"}</button>
+              <button type="button" className="detail-trigger" aria-label={`View full task details for ${task.id}`} onClick={() => setSelectedId(task.id)}>{hasMoreDetail ? "… view more" : "view details"}</button>
             </th>
             <td className="task-meta" data-label="Metadata">
-              <div className="task-status"><span className={`badge badge-${task.state}`}>{task.state}</span></div>
+              <div className="task-status">
+                <span className={`badge badge-${task.state}`}>{task.state}</span>
+                <span className={task.usage ? "task-tokens" : "task-tokens muted"}>{tokenSummary(task.usage)}</span>
+              </div>
               <div className="task-route" aria-label={source === destination ? `Participant: ${source}` : `Route from ${source} to ${destination}`}>
                 <span className="participant-route">
                   <span className="participant-tag participant-source">{source}</span>
@@ -137,7 +156,7 @@ export function TaskList({ tasks }: { tasks: TaskActivity[] }) {
         })}
       </tbody>
     </table>
-    {selectedTask && <DetailDialog title={`Task ${selectedTask.id} details`} closeLabel="Close task details" onClose={() => setSelectedTask(null)}><TaskDetail task={selectedTask} /></DetailDialog>}
+    {selectedTask && <DetailDialog title={`Task ${selectedTask.id} details`} closeLabel="Close task details" onClose={() => setSelectedId(null)}><TaskDetail task={selectedTask} /></DetailDialog>}
     </div>
   );
 }

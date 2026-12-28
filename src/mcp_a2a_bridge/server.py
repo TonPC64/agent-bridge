@@ -120,6 +120,7 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
                 kind="send_message",
                 state="working" if result.state == "submitted" else result.state,
                 text=result.text,
+                usage=result.usage,
                 replaces_task_id=(
                     local_activity_task_id
                     if task_id is None and activity_task_id != local_activity_task_id
@@ -157,6 +158,7 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
             kind="send_message",
             state=result.state,
             text=result.text,
+            usage=result.usage,
             replaces_task_id=(
                 local_activity_task_id
                 if task_id is None and activity_task_id != local_activity_task_id
@@ -178,6 +180,7 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
             kind="get_task",
             state=result.state,
             text=result.text,
+            usage=result.usage,
         )
         return result.to_dict()
 
@@ -194,6 +197,7 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
             kind="cancel_task",
             state=result.state,
             text=result.text,
+            usage=result.usage,
         )
         return result.to_dict()
 

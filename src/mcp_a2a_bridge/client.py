@@ -25,6 +25,7 @@ from a2a.types import (
 from google.protobuf.json_format import MessageToJson
 
 from mcp_a2a_bridge.config import AgentEntry
+from mcp_a2a_bridge.usage import token_usage
 
 TERMINAL_STATES = {
     TaskState.TASK_STATE_COMPLETED,
@@ -103,6 +104,7 @@ class A2AResult:
     task_id: str | None
     context_id: str | None
     done: bool
+    usage: dict[str, int] | None = None
 
     def to_dict(self) -> dict:
         result: dict = {"state": self.state, "text": self.text, "done": self.done}
@@ -117,6 +119,22 @@ def _message_text(message: Message) -> str:
     return "\n".join(
         summary for summary in (summarize_part(p) for p in message.parts) if summary
     )
+
+
+def _reported_usage(payload) -> dict[str, int] | None:
+    sources = [payload]
+    if hasattr(payload, "status"):
+        sources.append(payload.status.message)
+    elif hasattr(payload, "artifact"):
+        sources.append(payload.artifact)
+    if isinstance(payload, Task):
+        sources.extend(reversed(payload.artifacts))
+    for source in sources:
+        metadata = source.metadata
+        for key in ("usage", "token_usage", "tokenUsage"):
+            if key in metadata and (usage := token_usage(metadata[key])):
+                return usage
+    return None
 
 
 def _task_result(task: Task) -> A2AResult:
@@ -136,6 +154,7 @@ def _task_result(task: Task) -> A2AResult:
         task_id=task.id or None,
         context_id=task.context_id or None,
         done=is_done(task.status.state),
+        usage=_reported_usage(task),
     )
 
 
@@ -158,6 +177,7 @@ async def consume_stream(
     final_text = ""
     state: int | None = None
     timed_out = False
+    usage = None
 
     async def publish() -> None:
         if on_update is None or state is None:
@@ -169,6 +189,7 @@ async def consume_stream(
                 task_id=task_id,
                 context_id=context_id,
                 done=is_done(state),
+                usage=usage,
             )
         )
 
@@ -221,6 +242,9 @@ async def consume_stream(
                     if state is None:
                         state = TaskState.TASK_STATE_COMPLETED
 
+                if which:
+                    # Repeated stream updates are snapshots of the same task.
+                    usage = _reported_usage(getattr(chunk, which)) or usage
                 await publish()
 
                 if state is not None and is_done(state):
@@ -243,6 +267,7 @@ async def consume_stream(
         task_id=task_id,
         context_id=context_id,
         done=is_done(state),
+        usage=usage,
     )
 
 

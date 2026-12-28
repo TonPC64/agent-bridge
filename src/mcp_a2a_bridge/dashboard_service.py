@@ -105,6 +105,7 @@ def build_poll_task(
                     text=row["text"],
                     created_at=row["created_at"],
                     updated_at=row["updated_at"],
+                    usage=row.get("usage"),
                     source=row.get(
                         "source",
                         row["agent"]
