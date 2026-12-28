@@ -16,6 +16,7 @@ export interface Agent {
   reachable: boolean;
   enabled?: boolean;
   provider?: string;
+  protocol?: "acp";
   description?: string;
   version?: string;
   url?: string | null;
@@ -99,7 +100,11 @@ function AgentCard({ agent, taskCount, onToggle }: { agent: Agent; taskCount: nu
         <span className={`agent-status-dot agent-status-${!active ? "inactive" : agent.reachable ? "reachable" : "unreachable"}`} role="status" aria-live="polite" aria-label={`${agent.name} is ${agent.reachable ? "reachable" : "unreachable"}`} title={`${agent.name} is ${agent.reachable ? "reachable" : "unreachable"}`} />
       </header>
 
-      <p className="agent-task-count">{taskCount} {taskCount === 1 ? "task" : "tasks"}{!active && <span className="agent-inactive-tag">Inactive</span>}</p>
+      <p className="agent-task-count">
+        {taskCount} {taskCount === 1 ? "task" : "tasks"}
+        {agent.protocol === "acp" && <span className="agent-acp-tag" title="Agent Client Protocol">ACP</span>}
+        {!active && <span className="agent-inactive-tag">Inactive</span>}
+      </p>
       {detailsOpen && <DetailDialog title={`${agent.name} details`} closeLabel={`Close ${agent.name} details`} onClose={() => setDetailsOpen(false)}>
         <p>Status <span className={`badge ${!active ? "" : agent.reachable ? "badge-ok" : "badge-error"}`}>{!active ? "inactive" : agent.reachable ? "reachable" : "unreachable"}</span></p>
         {agent.description && <p className="agent-description">{agent.description}</p>}

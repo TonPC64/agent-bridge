@@ -25,6 +25,11 @@ class AgentEntry:
     instructions_file: str | None = None  # AGENTS.md / prompt file shown on the dashboard
     enabled: bool = True  # False = listed on the dashboard but never contacted or used
     provider: str | None = None  # Optional provider label for grouping on the dashboard
+    cwd: str | None = None
+
+    @property
+    def is_acp(self) -> bool:
+        return self.url.startswith("acp://")
 
 
 @dataclass
@@ -79,6 +84,15 @@ def load_registry(path: Path) -> Registry:
         if not isinstance(headers, dict):
             raise ConfigError(f'{path}: agent "{name}" has a non-object "headers"')
 
+        cwd = None
+        if url.startswith("acp://"):
+            override = os.environ.get(ENV_VAR)
+            if path != DEFAULT_CONFIG_PATH and not (override and Path(override).expanduser() == path):
+                raise ConfigError(f'Agent "{name}" requires a trusted registry set with {ENV_VAR}')
+            cwd = spec.get("cwd")
+            if not isinstance(cwd, str) or not Path(cwd).expanduser().is_absolute() or headers:
+                raise ConfigError(f'ACP agent "{name}" requires an absolute cwd and no headers')
+
         agents[name] = AgentEntry(
             name=name,
             url=url.rstrip("/"),
@@ -86,6 +100,7 @@ def load_registry(path: Path) -> Registry:
             instructions_file=spec.get("instructions_file") or None,
             enabled=spec.get("enabled", True) is not False,
             provider=(spec.get("provider") or "").strip() or None,
+            cwd=cwd,
         )
 
     return Registry(path=path, agents=agents)

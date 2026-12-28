@@ -83,9 +83,7 @@ def build_poll_task(
                     if registry.reload(load_registry(config_path)):
                         if agent_aliases is not None:
                             agent_aliases.clear()
-                            agent_aliases.update(
-                                {registry.entry(name).url: name for name in registry.names()}
-                            )
+                            agent_aliases.update(registry.http_aliases())
                         await registry.resolve_all()
 
             rows = merge_task_activity(
@@ -168,7 +166,7 @@ def main() -> None:
     app = build_dashboard_app(registry, activity, bearer_token=bearer_token)
 
     async def _serve() -> None:
-        aliases = {registry.entry(name).url: name for name in registry.names()}
+        aliases = registry.http_aliases()
         poll_once = build_poll_task(
             store,
             activity,

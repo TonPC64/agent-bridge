@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 import uuid
+from contextlib import asynccontextmanager
 
 import anyio
 from mcp import types
@@ -13,6 +14,7 @@ from mcp.server.runner import serve_loop
 from mcp.server.stdio import stdio_server
 
 from mcp_a2a_bridge import client
+from mcp_a2a_bridge.acp_client import AcpTasks
 from mcp_a2a_bridge.activity import ActivityLog
 from mcp_a2a_bridge.activity_store import SQLiteActivityStore, resolve_activity_db_path
 from mcp_a2a_bridge.config import ConfigError, load_registry, resolve_config_path
@@ -20,12 +22,12 @@ from mcp_a2a_bridge.registry import AgentRegistry, resolved_agent_summary
 
 CLIENT_NAME = os.environ.get("A2A_BRIDGE_CLIENT_NAME", "mcp-a2a-bridge").strip() or "mcp-a2a-bridge"
 INSTRUCTIONS = (
-    "Call remote A2A (Agent2Agent) agents. Start with a2a_list_agents to see "
+    "Call remote A2A (Agent2Agent) and local ACP agents. Start with a2a_list_agents to see "
     "which agents exist and what they can do. Use a2a_send_message to ask one "
     "to do something. If a call returns done=false with a task_id, the agent is "
     "still working: poll a2a_get_task with that id. If it returns "
     'state="input_required", reply by calling a2a_send_message again with the '
-    "same task_id."
+    "same task_id. Ask the user before granting an ACP permission. Never approve automatically."
 )
 SUPPORTED_PROTOCOL_VERSIONS = (
     "2024-11-05",
@@ -60,12 +62,21 @@ def build_activity_log() -> ActivityLog:
 
 
 def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -> MCPServer:
-    server = MCPServer(name="a2a-bridge", instructions=INSTRUCTIONS)
     activity = activity if activity is not None else ActivityLog()
+    acp = AcpTasks()
+
+    @asynccontextmanager
+    async def lifespan(_server):
+        try:
+            yield {}
+        finally:
+            await acp.close()
+
+    server = MCPServer(name="a2a-bridge", instructions=INSTRUCTIONS, lifespan=lifespan)
 
     @server.tool()
     async def a2a_list_agents(refresh: bool = False) -> dict:
-        """List configured A2A agents with their skills and reachability.
+        """List configured A2A and ACP agents with their skills and reachability.
 
         Set refresh=true to re-fetch agent cards that were previously cached.
         """
@@ -86,7 +97,10 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
         timeout_s: int = 60,
         provider: str | None = None,
     ) -> dict:
-        """Send a message to an A2A agent and return its reply.
+        """Send a message to an A2A or ACP agent and return its reply.
+
+        For ACP, pass context_id for a new turn in the same conversation.
+        Use task_id only for a permission decision after asking the user.
 
         Set provider to "litellm-auto" or "github" when the target agent
         supports provider selection. The selected provider is carried in the
@@ -98,6 +112,20 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
         """
         if provider is not None and provider not in {"litellm-auto", "github"}:
             raise ValueError("provider must be one of: litellm-auto, github")
+        entry = registry.entry(agent)
+        if entry.is_acp:
+            if provider:
+                raise ValueError("ACP agents use their CLI provider")
+
+            async def record_acp(result: client.A2AResult) -> None:
+                await activity.record(
+                    task_id=result.task_id, agent=agent, source=CLIENT_NAME, kind="send_message",
+                    state=result.state, text=result.text, usage=result.usage,
+                )
+
+            result = await acp.send(entry, message, task_id, context_id, timeout_s, record_acp)
+            return result.to_dict()
+
         dispatched_message = f"provider: {provider}\n{message}" if provider else message
         local_activity_task_id = task_id or uuid.uuid4().hex
         activity_task_id = local_activity_task_id
@@ -129,7 +157,6 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
             )
 
         try:
-            entry = registry.entry(agent)
             card = await registry.card(agent)
             result = await client.send_message(
                 entry,
@@ -169,8 +196,10 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
 
     @server.tool()
     async def a2a_get_task(agent: str, task_id: str) -> dict:
-        """Get the current state and output of a previously started A2A task."""
-        entry = registry.entry(agent)
+        """Get the current state and output of a previously started A2A or ACP task."""
+        entry = None if task_id in acp.history else registry.entry(agent)
+        if entry is None or entry.is_acp:
+            return acp.get(agent, task_id).to_dict()
         card = await registry.card(agent)
         result = await client.get_task(entry, card, task_id)
         await activity.record(
@@ -186,8 +215,10 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
 
     @server.tool()
     async def a2a_cancel_task(agent: str, task_id: str) -> dict:
-        """Cancel a running A2A task and return its final state."""
-        entry = registry.entry(agent)
+        """Cancel a running A2A or ACP task and return its final state."""
+        entry = None if task_id in acp.history else registry.entry(agent)
+        if entry is None or entry.is_acp:
+            return (await acp.cancel(agent, task_id)).to_dict()
         card = await registry.card(agent)
         result = await client.cancel_task(entry, card, task_id)
         await activity.record(

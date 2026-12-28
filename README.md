@@ -1,8 +1,9 @@
 # mcp-a2a-bridge
 
 An MCP server that lets coding agents — GitHub Copilot CLI, Claude Code, Codex,
-and Hermes — call remote [A2A](https://a2a-protocol.org) agents. It also
-includes an optional read-only activity dashboard.
+and Hermes — call remote [A2A](https://a2a-protocol.org) agents and local
+[ACP](https://agentclientprotocol.com) agents. An optional dashboard shows
+agent status and task activity.
 
 Repository: https://github.com/TonPC64/mcp-a2a-bridge
 
@@ -122,6 +123,47 @@ For a host that starts the MCP command outside the repository, set
 `A2A_BRIDGE_CONFIG` to an absolute path in that host's MCP environment. You
 can also add a verified agent at runtime with `a2a_add_agent` (see [Adding a new agent](docs/adding-an-agent.md)); by default it
 writes to the resolved registry file.
+
+### Connect local Copilot or Antigravity via ACP
+
+Install and sign in to the CLI you want to use. From the checkout, run
+`uv pip install -e ".[acp]"` or `uv pip install -e ".[acp,dashboard]"` for
+the dashboard too. Use that environment's bridge executable in your MCP host.
+
+Add entries to `~/.config/a2a-bridge/agents.json` or set `A2A_BRIDGE_CONFIG`
+to a trusted registry in both the bridge and dashboard environments. Replace
+`~/projects/example` with the project directory. Keep existing HTTP agents
+in the same `agents` object.
+
+```json
+{
+  "agents": {
+    "copilot_local": {"url": "acp://copilot", "cwd": "~/projects/example"},
+    "agy_local": {"url": "acp://agy", "cwd": "~/projects/example"}
+  }
+}
+```
+
+Restart the bridge and dashboard. The **ACP** badge identifies local agents.
+For these entries, `a2a_list_agents` checks the SDK, CLI and directory. The
+first message starts `copilot --acp` or `agy acp --disable-telemetry` over
+stdio. The CLI runs with your account's access to files and services. Only
+use trusted MCP clients and workspaces. The bridge rejects ACP entries in
+automatically discovered project files and through `a2a_add_agent`.
+
+* Call `a2a_send_message` with an agent name and message. Omit `provider`.
+  Pass the returned `context_id` for a follow-up after completion. Each turn
+  has its own task ID. The bridge keeps up to eight sessions, closes them
+  after ten idle minutes, and forgets them on restart.
+* For `input_required`, show the action to the user. Send `allow_once` only
+  after explicit approval, or `reject_once`, with the same `task_id`.
+  The MCP client is responsible for obtaining that decision. The bridge
+  never selects a permanent permission.
+* Poll or cancel through the same bridge process. Canceling a turn closes
+  its session. Turns have a 30-minute limit including permission waits.
+* The dashboard shows plan steps, tool titles and replies. It sums ACP
+  `token_usage` updates for each turn. Agents that only report context
+  size or cumulative session usage show **Tokens not reported**.
 
 ### Register the MCP server
 

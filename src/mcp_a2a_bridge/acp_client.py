@@ -1,0 +1,271 @@
+"""Local Agent Client Protocol turns. The ACP SDK is optional for A2A-only hosts."""
+
+from __future__ import annotations
+
+import asyncio
+import shutil
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+from importlib.util import find_spec
+from pathlib import Path
+
+from a2a.types import AgentCard
+
+from mcp_a2a_bridge.client import A2AResult
+from mcp_a2a_bridge.config import AgentEntry
+from mcp_a2a_bridge.usage import token_usage
+
+COMMANDS = {
+    "acp://copilot": ("copilot", "--acp"),
+    "acp://agy": ("agy", "acp", "--disable-telemetry"),
+}
+
+
+def _command(entry: AgentEntry) -> tuple[str, ...]:
+    if entry.url not in COMMANDS:
+        raise ValueError("Expected acp://copilot or acp://agy")
+    if find_spec("acp") is None:
+        raise RuntimeError("Install a2a-mcp-bridge[acp] to use local agents")
+    if not entry.cwd or not Path(entry.cwd).expanduser().is_dir():
+        raise ValueError("ACP working directory is missing")
+    name, *args = COMMANDS[entry.url]
+    executable = shutil.which(name) or shutil.which(name, path=str(Path.home() / ".local/bin"))
+    if not executable or not Path(executable).is_absolute():
+        raise RuntimeError(f"Cannot find {name} on PATH")
+    return executable, *args
+
+
+def local_card(entry: AgentEntry) -> AgentCard:
+    _command(entry)
+    return AgentCard(
+        name=entry.name,
+        description=f"Local {COMMANDS[entry.url][0]} coding agent via ACP",
+        version="1",
+        capabilities={"streaming": True},
+        default_input_modes=["text/plain"],
+        default_output_modes=["text/plain"],
+    )
+
+
+IDLE_SECONDS = 600
+MAX_SESSIONS = 8
+
+
+class Session:
+    def __init__(self, entry: AgentEntry, on_update: Callable[[A2AResult], Awaitable[None]]):
+        self.entry = entry
+        self.command = _command(entry)
+        self.cwd = str(Path(entry.cwd).expanduser())
+        self.on_update = on_update
+        self.context_id = uuid.uuid4().hex
+        self.ready = asyncio.Event()
+        self.pending = asyncio.Event()
+        self.permission: asyncio.Future[str] | None = None
+        self.connection = None
+        self.session_id = None
+        self.idle = False
+        self.runner: asyncio.Task
+        self.result: A2AResult
+
+    def start(self, message: str) -> None:
+        self.idle = False
+        self.message = message
+        self.reply = ""
+        self.last_preview = 0.0
+        self.result = A2AResult("working", "Starting turn…", uuid.uuid4().hex, self.context_id, False)
+        self.ready.clear()
+        self.pending.set()
+
+    async def publish(self, state: str, text: str) -> None:
+        self.result.state = state
+        self.result.text = text
+        self.result.done = state != "working"
+        await self.on_update(self.result)
+        if self.result.done:
+            self.ready.set()
+
+    async def session_update(self, session_id, update, **kwargs):
+        if self.connection is None or session_id != self.session_id:
+            return
+        kind = update.session_update
+        if kind == "agent_message_chunk" and update.content.type == "text":
+            self.reply += update.content.text
+            now = time.monotonic()
+            if now - self.last_preview < 0.25:
+                return
+            self.last_preview = now
+            text = self.reply
+        elif kind in {"tool_call", "tool_call_update"}:
+            text = f"{update.title or 'Tool'} ({update.status or 'pending'})"
+        elif kind == "plan":
+            text = "\n".join(f"{e.status}: {e.content}" for e in update.entries)
+        elif kind == "token_usage":
+            counts = token_usage(update.usage.model_dump())
+            if not counts:
+                return
+            # Each update covers distinct calls. Keep only splits present on every call.
+            if self.result.usage:
+                counts = token_usage({k: v + self.result.usage[k] for k, v in counts.items() if k in self.result.usage})
+            self.result.usage = counts
+            text = self.result.text
+        else:
+            return
+        if self.permission is None:
+            await self.publish("working", text)
+
+    async def request_permission(self, session_id, tool_call, options, **kwargs):
+        from acp import schema
+
+        outcome = schema.DeniedOutcome()
+        if (self.connection is not None and session_id == self.session_id
+                and self.permission is None and tool_call.title
+                and any(o.kind == "allow_once" for o in options)):
+            self.permission = asyncio.get_running_loop().create_future()
+            try:
+                await self.publish("input_required", f"{tool_call.title}\nAsk the user. Reply allow_once or reject_once.")
+                decision = await self.permission
+                option = next((o for o in options if o.kind == decision), None)
+                if option:
+                    outcome = schema.AllowedOutcome(option_id=option.option_id)
+            finally:
+                self.permission = None
+        return schema.RequestPermissionResponse(outcome=outcome)
+
+    async def run(self) -> None:
+        try:
+            from acp import schema, spawn_agent_process
+
+            async with spawn_agent_process(
+                self, *self.command, cwd=self.cwd,
+                transport_kwargs={"stderr": asyncio.subprocess.DEVNULL, "limit": 4 * 1024 * 1024},
+            ) as (conn, _):
+                async with asyncio.timeout(60):
+                    init = await conn.initialize(
+                        protocol_version=1,
+                        client_capabilities=schema.ClientCapabilities(
+                            session=schema.ClientSessionCapabilities(token_usage=schema.TokenUsageCapabilities())
+                        ),
+                    )
+                    if init.protocol_version != 1:
+                        raise ValueError("Unsupported ACP version")
+                    session = await conn.new_session(cwd=self.cwd, mcp_servers=[])
+                    self.session_id = session.session_id
+
+                while True:
+                    self.pending.clear()
+                    self.connection = conn
+                    try:
+                        async with asyncio.timeout(1800):
+                            response = await conn.prompt(
+                                session_id=self.session_id,
+                                prompt=[schema.TextContentBlock(type="text", text=self.message)],
+                            )
+                    finally:
+                        self.connection = None
+                    reason = response.stop_reason
+                    if reason != "end_turn":
+                        state = {"cancelled": "canceled", "refusal": "rejected"}.get(reason, "failed")
+                        await self.publish(state, f"{reason}\n{self.reply}".strip())
+                        return
+                    self.idle = True
+                    await self.publish("completed", self.reply)
+                    try:
+                        async with asyncio.timeout(IDLE_SECONDS):
+                            await self.pending.wait()
+                    except TimeoutError:
+                        return
+                    finally:
+                        self.idle = False
+        except asyncio.CancelledError:
+            if not self.result.done or self.result.state == "input_required":
+                await self.publish("canceled", "Canceled")
+        except TimeoutError:
+            await self.publish("failed", "ACP turn timed out")
+        except Exception as exc:
+            # SDK errors can include private command arguments and agent output.
+            await self.publish("failed", f"ACP error ({type(exc).__name__}). Check CLI login and workspace.")
+
+    async def close(self) -> None:
+        self.idle = False
+        if self.connection:
+            try:
+                await asyncio.wait_for(self.connection.cancel(session_id=self.session_id), 1)
+            except Exception:
+                pass  # Close the subprocess even if the agent stopped responding.
+        self.runner.cancel()
+        await asyncio.gather(self.runner, return_exceptions=True)
+        if not self.result.done or self.result.state == "input_required":
+            await self.publish("canceled", "Canceled")
+
+
+class AcpTasks:
+    """Each MCP server owns its sessions and a bounded history of turn results."""
+
+    def __init__(self):
+        self.history: dict[str, tuple[str, A2AResult]] = {}
+        self.sessions: dict[str, Session] = {}
+
+    def get(self, agent: str, task_id: str) -> A2AResult:
+        item = self.history.get(task_id)
+        if not item or item[0] != agent:
+            raise ValueError("Unknown ACP task")
+        return item[1]
+
+    async def cancel(self, agent: str, task_id: str) -> A2AResult:
+        result = self.get(agent, task_id)
+        session = self.sessions.get(result.context_id)
+        if session and session.result is result and result.state in {"working", "input_required"}:
+            await session.close()
+        return result
+
+    async def close(self):
+        await asyncio.gather(*(s.close() for s in self.sessions.values()))
+
+    async def send(
+        self, entry: AgentEntry, message: str, task_id: str | None, context_id: str | None,
+        timeout_s: int, on_update: Callable[[A2AResult], Awaitable[None]],
+    ) -> A2AResult:
+        if task_id:
+            result = self.get(entry.name, task_id)
+            session = self.sessions.get(result.context_id)
+            if not session or session.entry != entry or (context_id and context_id != result.context_id):
+                raise ValueError("ACP session mismatch")
+            if (session.result is not result or not session.permission or session.permission.done()
+                    or message not in {"allow_once", "reject_once"}):
+                raise ValueError("Use task_id only for a pending allow_once or reject_once decision")
+            session.ready.clear()
+            session.permission.set_result(message)
+            await session.publish("working", "Permission decision sent")
+        else:
+            if context_id:
+                session = self.sessions.get(context_id)
+                if not session or session.entry != entry or not session.idle:
+                    raise ValueError("Unknown or busy ACP context")
+                session.start(message)
+            else:
+                session = Session(entry, on_update)
+                while len(self.sessions) >= MAX_SESSIONS:
+                    idle = next((s for s in self.sessions.values() if s.idle), None)
+                    if not idle:
+                        raise ValueError("Too many active ACP sessions")
+                    await idle.close()
+                session.start(message)
+                self.sessions[session.context_id] = session
+                session.runner = asyncio.create_task(session.run())
+                session.runner.add_done_callback(lambda _: self.sessions.pop(session.context_id, None))
+            result = session.result
+            if len(self.history) >= 100:
+                oldest = next(key for key, (_, r) in self.history.items() if r.done and r.state != "input_required")
+                del self.history[oldest]
+            self.history[result.task_id] = (entry.name, result)
+            await on_update(result)
+        try:
+            await asyncio.wait_for(session.ready.wait(), timeout_s)
+        except asyncio.CancelledError:
+            if session.result is result:
+                await session.close()
+            raise
+        except TimeoutError:
+            pass  # The MCP caller can poll while this turn continues.
+        return result

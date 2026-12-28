@@ -4,6 +4,16 @@ import { AgentList, type Agent } from "./AgentList";
 import type { TaskActivity } from "./TaskList";
 
 describe("AgentList", () => {
+  it("marks only ACP cards, including disabled agents", () => {
+    render(<AgentList agents={[
+      { name: "local", configured_url: "acp://agy", protocol: "acp", enabled: false, reachable: false },
+      { name: "remote", configured_url: "https://example.test", reachable: true },
+    ]} />);
+    expect(screen.getByTitle("Agent Client Protocol")).toHaveTextContent("ACP");
+    expect(screen.getByRole("article", { name: "local" })).toHaveTextContent("Inactive");
+    expect(screen.getByRole("article", { name: "remote" })).not.toHaveTextContent("ACP");
+  });
+
   it("shows a message when there are no agents", () => {
     render(<AgentList agents={[]} />);
     expect(screen.getByText("No agents configured yet.")).toBeInTheDocument();
