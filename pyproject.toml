@@ -1,6 +1,6 @@
 [project]
 name = "a2a-mcp-bridge"
-version = "0.3.0"
+version = "0.3.1"
 description = "Agent Bridge connects coding agents to remote A2A and local ACP agents through one MCP server."
 readme = "README.md"
 license = "MIT"
