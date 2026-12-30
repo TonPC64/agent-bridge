@@ -70,12 +70,14 @@ MAX_SESSIONS = 8
 
 
 def _first_prompt(entry: AgentEntry, message: str) -> str:
-    if not entry.instructions_file:
-        return message
-    try:
-        role = read_instructions(Path(entry.instructions_file).expanduser())
-    except (OSError, UnicodeError) as exc:
-        raise ValueError(f'Cannot read ACP instructions_file for "{entry.name}"') from exc
+    role = entry.role_instructions
+    if not role:
+        if not entry.instructions_file:
+            return message
+        try:
+            role = read_instructions(Path(entry.instructions_file).expanduser())
+        except (OSError, UnicodeError) as exc:
+            raise ValueError(f'Cannot read ACP instructions_file for "{entry.name}"') from exc
     if not role.strip() or len(role) > MAX_INSTRUCTIONS_CHARS:
         raise ValueError(f'ACP instructions_file must contain 1 to {MAX_INSTRUCTIONS_CHARS} characters')
     return f"Role instructions:\n{role.strip()}\n\nTask:\n{message}"

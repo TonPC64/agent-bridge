@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,7 @@ class ResolvedAgent:
     entry: AgentEntry
     card: AgentCard | None
     error: str | None
+    health: dict | None = None
 
     @property
     def reachable(self) -> bool:
@@ -53,6 +55,8 @@ def resolved_agent_summary(item: ResolvedAgent) -> dict:
         "reachable": item.reachable,
         "enabled": item.entry.enabled,
     }
+    if item.health:
+        summary["health"] = item.health
     if item.entry.is_acp:
         summary["protocol"] = "acp"
     if item.entry.project:
@@ -66,7 +70,10 @@ def resolved_agent_summary(item: ResolvedAgent) -> dict:
         summary["name"] = item.entry.name
     elif item.error:
         summary["error"] = item.error
-    instructions = _read_instructions(item.entry.instructions_file)
+    instructions = (
+        {"path": "Dashboard role", "text": item.entry.role_instructions}
+        if item.entry.role_instructions else _read_instructions(item.entry.instructions_file)
+    )
     if instructions is not None:
         summary["instructions"] = instructions
     return summary
@@ -100,6 +107,7 @@ class AgentRegistry:
         self._registry = registry
         self._fetch_card = fetch_card or fetch_card_over_http
         self._cards: dict[str, AgentCard] = {}
+        self._health: dict[str, dict] = {}
         self._lock = threading.RLock()
         self._subscribers = SnapshotSubscribers()
         self._summaries: dict[str, dict] = {}
@@ -150,6 +158,8 @@ class AgentRegistry:
 
         card = await self._fetch_one(entry)
         with self._lock:
+            if self._registry.agents.get(name) != entry:
+                raise AgentUnreachableError("Agent changed during lookup")
             self._cards[name] = card
         return card
 
@@ -159,22 +169,26 @@ class AgentRegistry:
                 return acp_client.local_card(entry)
             return await self._fetch_card(entry)
         except Exception as exc:
+            cause = type(exc).__name__ if entry.headers else str(exc)
             raise AgentUnreachableError(
                 f'Could not fetch the agent card for "{entry.name}" '
-                f"at {entry.url}: {exc}"
+                f"at {entry.url}: {cause}"
             ) from exc
 
     async def resolve_all(self, refresh: bool = False) -> list[ResolvedAgent]:
+        self.refresh_from_disk()
         if refresh:
             self.clear_cache()
 
-        with self._lock:
-            entries = list(self._registry.agents.values())
-        results = await asyncio.gather(*(self._resolve_one(e) for e in entries))
-        resolved = list(results)
-        summaries = [resolved_agent_summary(item) for item in resolved]
-        with self._lock:
-            self._summaries = {summary["name"]: summary for summary in summaries}
+        while True:
+            with self._lock:
+                entries = list(self._registry.agents.values())
+            resolved = await asyncio.gather(*(self._resolve_one(e) for e in entries))
+            summaries = [resolved_agent_summary(item) for item in resolved]
+            with self._lock:
+                if entries == list(self._registry.agents.values()):
+                    self._summaries = {summary["name"]: summary for summary in summaries}
+                    break
         self._subscribers.publish({"agents": summaries})
         return resolved
 
@@ -184,14 +198,19 @@ class AgentRegistry:
         with self._lock:
             cached = self._cards.get(entry.name)
         if cached is not None:
-            return ResolvedAgent(entry=entry, card=cached, error=None)
+            return ResolvedAgent(entry, cached, None, self._health.get(entry.name))
+        start = time.perf_counter()
+        error = None
         try:
             card = await self._fetch_one(entry)
         except AgentUnreachableError as exc:
-            return ResolvedAgent(entry=entry, card=None, error=str(exc))
+            card, error = None, str(exc)
+        health = {"checked_at": time.time(), "latency_ms": round((time.perf_counter() - start) * 1000, 1)}
         with self._lock:
-            self._cards[entry.name] = card
-        return ResolvedAgent(entry=entry, card=card, error=None)
+            if card and self._registry.agents.get(entry.name) == entry:
+                self._cards[entry.name] = card
+                self._health[entry.name] = health
+        return ResolvedAgent(entry, card, error, health)
 
     async def route(self, capability: str, project: str | None, *, acp_available: bool) -> AgentEntry:
         """Only explicitly opted-in agents may receive an automatically routed prompt."""
@@ -222,6 +241,7 @@ class AgentRegistry:
         headers: dict[str, str] | None,
         persist: bool,
     ) -> ResolvedAgent:
+        self.refresh_from_disk()
         entry = AgentEntry(name=name, url=url.rstrip("/"), headers=headers or {})
         with self._lock:
             previous = self._registry.agents.get(name)
@@ -262,6 +282,7 @@ class AgentRegistry:
                 del card_entry
                 if previous.get(name) != new_registry.agents.get(name):
                     self._cards.pop(name, None)
+                    self._health.pop(name, None)
                     self._summaries.pop(name, None)
             for name in list(self._summaries):
                 if name not in new_registry.agents:
@@ -271,6 +292,7 @@ class AgentRegistry:
     def clear_cache(self) -> None:
         with self._lock:
             self._cards.clear()
+            self._health.clear()
 
     def subscribe(self) -> Queue[dict[str, Any]]:
         return self._subscribers.subscribe()

@@ -7,16 +7,19 @@ import base64
 import json
 import queue
 import secrets
+from contextlib import asynccontextmanager, suppress
 from urllib.parse import parse_qs
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from mcp_a2a_bridge.activity import ActivityLog
 from mcp_a2a_bridge.activity_store import SQLiteActivityStore
-from mcp_a2a_bridge.config import set_enabled
+from mcp_a2a_bridge.acp_client import AcpTasks
+from mcp_a2a_bridge.config import ConfigError, set_enabled
+from mcp_a2a_bridge.dashboard_actions import Change, Prompt, change_agent, editable, playground
 from mcp_a2a_bridge.registry import AgentRegistry, resolved_agent_summary
 
 _PACKAGE_DIST_DIR = Path(__file__).resolve().parent / "dashboard_dist"
@@ -83,7 +86,27 @@ def build_dashboard_app(
     store: SQLiteActivityStore | None = None,
 ) -> FastAPI:
     dist_dir = dist_dir if dist_dir is not None else DIST_DIR
-    app = FastAPI(title="a2a-bridge dashboard")
+    acp = AcpTasks(store)
+    prompt_log = ActivityLog(store=store) if store else activity
+
+    async def monitor_health():
+        while True:
+            await asyncio.sleep(60)
+            if registry.subscriber_count:
+                with suppress(ConfigError, OSError):
+                    await registry.resolve_all(refresh=True)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        monitor = asyncio.create_task(monitor_health())
+        try:
+            yield
+        finally:
+            monitor.cancel()
+            await asyncio.gather(monitor, return_exceptions=True)
+            await acp.close()
+
+    app = FastAPI(title="Agent Bridge dashboard", lifespan=lifespan)
 
     def authenticated(request: Request) -> bool:
         authorization = request.headers.get("authorization", "")
@@ -161,6 +184,42 @@ def build_dashboard_app(
             return JSONResponse({"detail": "Invalid or expired decision"}, status_code=409)
         return JSONResponse({"accepted": True}, status_code=202)
 
+    def same_origin(request: Request):
+        if (request.headers.get("x-agent-bridge") != "1"
+                or request.headers.get("origin") not in (None, str(request.base_url).rstrip("/"))):
+            raise HTTPException(403, "Cross-origin action denied")
+
+    def require_management(request: Request):
+        if not bearer_token or not authenticated(request):
+            raise HTTPException(403, "Set A2A_BRIDGE_DASHBOARD_TOKEN and restart the dashboard to use these tools.")
+        same_origin(request)
+
+    def config_path() -> Path:
+        if registry.config_path is None:
+            raise HTTPException(409, "No registry file configured.")
+        return registry.config_path
+
+    @app.get("/api/manage/agent", dependencies=[Depends(require_management)])
+    async def read_agent(name: str | None = None):
+        if name is None:
+            return {"agent": {"name": "", "url": ""}}
+        return JSONResponse(editable(config_path(), name), headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/manage/agent", dependencies=[Depends(require_management)])
+    async def save_agent(change: Change):
+        change_agent(config_path(), change)
+        return await agent_snapshot()
+
+    @app.post("/api/manage/prompt", dependencies=[Depends(require_management)])
+    async def send_prompt(prompt: Prompt):
+        return await playground(prompt, registry, prompt_log, acp)
+
+    @app.post("/api/agents/refresh")
+    async def refresh(request: Request):
+        same_origin(request)
+        await registry.resolve_all(refresh=True)
+        return {"checked": True}
+
     @app.get("/api/agents")
     async def get_agents() -> dict:
         return await agent_snapshot()
@@ -182,7 +241,8 @@ def build_dashboard_app(
             set_enabled(path, name, body["enabled"])
         except KeyError:
             return JSONResponse({"detail": f'Unknown agent "{name}"'}, status_code=404)
-        registry.refresh_from_disk()
+        except (OSError, ConfigError):
+            raise HTTPException(409, "Could not update the registry.") from None
         return JSONResponse(await agent_snapshot())
 
     async def agent_snapshot() -> dict:

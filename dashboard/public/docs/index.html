@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#071226">
+<title>Documentation · Agent Bridge</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box; }
+  html { background: #071226; color-scheme: dark; }
+  body { margin: 0; font: 1rem/1.7 Inter, system-ui, sans-serif; color: #c5d7eb; background: radial-gradient(ellipse at top left, #12698860, transparent 42rem), radial-gradient(circle at top right, #7253dc30, transparent 38rem); }
+  header, main { width: min(68rem, 92%); margin: auto; }
+  header, header a, nav, figcaption { display: flex; align-items: center; gap: .8rem; }
+  header, figcaption { justify-content: space-between; }
+  header { padding: 1.5rem 0; border-bottom: 1px solid #b4d6ff30; }
+  a { color: #a5eaff; text-underline-offset: .25em; }
+  header a, nav a { text-decoration: none; font-weight: 650; font-size: .91rem; }
+  header a:first-child { color: white; font-size: 1.23rem; letter-spacing: -.045em; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid #83e7c1; outline-offset: 4px; }
+  main { display: grid; grid-template-columns: 13rem minmax(0, 46rem); gap: 7%; padding: 3.5rem 0 6rem; }
+  nav { align-self: start; position: sticky; top: 2rem; align-items: start; flex-direction: column; }
+  small, figcaption { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 750; color: #83e7c1; }
+  nav a { color: #c5d7eb; }
+  nav a:hover, section:target h2 { color: #a5eaff; }
+  article { overflow-wrap: anywhere; }
+  h1, h2, strong { color: #edf6ff; }
+  h1, h2 { line-height: 1.13; margin: .6rem 0; letter-spacing: -.05em; }
+  h1 { font-size: clamp(2.35rem, 6vw, 4.2rem); }
+  h1 + p { font-size: 1.17rem; }
+  h2 { font-size: 1.8rem; }
+  section { margin-top: 2.4rem; padding-top: 1.8rem; border-top: 1px solid #b4d6ff30; }
+  code { font: .92em/1.65 ui-monospace, monospace; color: #bcf0ff; }
+  figure { margin: 1.25rem 0; background: #061326cf; border: 1px solid #a5eaff40; border-radius: 1rem; overflow: hidden; }
+  figcaption { padding: .6rem 1rem; background: #a5eaff0d; color: #a5eaff; }
+  pre { padding: 1rem; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  button { font: 600 .8rem system-ui; padding: .4rem .75rem; border: 1px solid #a5eaff50; color: white; border-radius: .5rem; background: #a5eaff10; cursor: pointer; }
+  aside { padding: .8rem 1rem; border-left: 3px solid #83e7c1; background: #83e7c10b; }
+  @media (max-width: 760px) {
+    main { display: block; padding-top: 1.5rem; }
+    nav { position: static; flex-direction: row; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 2rem; }
+    nav small { display: none; }
+    header a:first-child { font-size: 1rem; gap: .45rem; }
+    img { width: 32px; height: 32px; }
+  }
+</style>
+</head>
+<body>
+<header><a href="../"><img src="../favicon.svg" alt="" width="42" height="42">Agent Bridge</a><a href="../">Dashboard ↗</a></header>
+<main>
+<nav aria-label="On this page">
+  <small>Documentation</small>
+  <a href="#install">Installation</a>
+  <a href="#configure">Agent registry</a>
+  <a href="#roles">ACP roles</a>
+  <a href="#playground">Playground</a>
+  <a href="#health">Health checks</a>
+  <a href="#usage">Usage and cost</a>
+  <a href="https://github.com/TonPC64/agent-bridge">GitHub ↗</a>
+  <a href="https://pypi.org/project/a2a-mcp-bridge/">PyPI ↗</a>
+</nav>
+<article>
+  <small>Operator guide</small>
+  <h1>Connect your agents</h1>
+  <p>Use one MCP server to reach remote A2A services and local ACP coding tools. Start with a single agent, send a prompt and follow the task in your dashboard.</p>
+  <section id="install">
+    <h2>Installation</h2>
+    <p>Install Python 3.11 or newer and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. For remote agents alone, set your MCP client's command to <code>uvx</code> with the argument <code>a2a-mcp-bridge</code>.</p>
+    <p>For the full dashboard, run the commands below in Bash or Zsh. At the hidden prompt, enter a strong, unique token from your password manager.</p>
+    <figure><figcaption>Dashboard · shell</figcaption><pre><code>export A2A_BRIDGE_CONFIG="$HOME/.config/a2a-bridge/agents.json"
+read -rs A2A_BRIDGE_DASHBOARD_TOKEN
+export A2A_BRIDGE_DASHBOARD_TOKEN
+uvx --from 'a2a-mcp-bridge[dashboard,acp]' a2a-mcp-bridge-dashboard</code></pre></figure>
+    <p>Open <a href="http://127.0.0.1:9100/">127.0.0.1:9100</a> and sign in with that token. Keep the service on loopback. Anyone with the token can change the registry, run local tools and review permissions. Never expose it directly to the internet.</p>
+    <p>To include tasks from your MCP client, give the client the same registry path and enable activity logging. This example shows the command and environment for a stdio client.</p>
+    <figure><figcaption>MCP client · JSON</figcaption><pre><code>{
+  "mcpServers": {
+    "agent-bridge": {
+      "command": "uvx",
+      "args": ["--from", "a2a-mcp-bridge[acp]", "a2a-mcp-bridge"],
+      "env": {
+        "A2A_BRIDGE_CONFIG": "~/.config/a2a-bridge/agents.json",
+        "A2A_BRIDGE_DASHBOARD": "1"
+      }
+    }
+  }
+}</code></pre></figure>
+  </section>
+  <section id="configure">
+    <h2>Agent registry</h2>
+    <p>Choose <strong>+ Add agent</strong>. For A2A, enter the base URL of a trusted service. For ACP, install and sign in to the adapter, then select a trusted working directory. Open an agent card to edit its settings. The switch pauses new work. Removing an entry keeps its task history and instruction files.</p>
+    <p>You can also edit the private registry directly. Replace the example URL, workspace and illustrative USD rates with your own. Merge entries into your existing <code>agents</code> object.</p>
+    <figure><figcaption>agents.json</figcaption><pre><code>{
+  "agents": {
+    "planner": {
+      "url": "https://agent.example.org",
+      "usd_per_million": { "input": 2, "output": 8 }
+    },
+    "reviewer": {
+      "url": "acp://codex",
+      "cwd": "~/projects/example",
+      "project": "example",
+      "capabilities": ["review"],
+      "description": "Reviews code changes",
+      "role_instructions": "Cite the file and line for each finding."
+    }
+  }
+}</code></pre></figure>
+    <aside>Keep credentials out of URLs and role text. Configure private HTTP headers and custom ACP command arrays only in the trusted registry file. Restrict access to that file and the activity database.</aside>
+  </section>
+  <section id="roles">
+    <h2>ACP roles</h2>
+    <p>Choose <strong>Edit agent</strong> to change the name, description and instructions. Add comma-separated capabilities only if you want automatic routing. The bridge prepends up to 20,000 characters of instructions to the first message of each new session. Clear the override to resume using <code>instructions_file</code>.</p>
+    <p>Built-in adapters use <code>codex-acp</code>, <code>claude-agent-acp</code>, <code>copilot --acp</code> or <code>agy acp</code>. The CLI runs with your account's permissions. A role prompt cannot limit file access. Dashboard and MCP users can see the role, and the adapter can send it to a model provider.</p>
+  </section>
+  <section id="playground">
+    <h2>Playground</h2>
+    <p>Select an enabled agent and choose <strong>Try prompt</strong>. Ask “What is your role? Answer in one sentence without using tools.” Check the reply and open the task timeline. Each send starts a new task and may incur charges. The public demo simulates replies locally.</p>
+    <p>If a local tool requests permission, close the dialog and review <strong>ACP sessions</strong>. Choose <strong>Allow once</strong> only for an action you understand, or <strong>Reject once</strong>. To review MCP-initiated sessions here too, set <code>A2A_BRIDGE_ACP_CONTROLS=1</code> on the bridge and restart it with the same activity database.</p>
+  </section>
+  <section id="health">
+    <h2>Health checks</h2>
+    <p>The directory checks enabled agents every minute while connected. Choose <strong>Check health</strong> to refresh immediately. Open a card for its timestamp and any error. A2A latency measures fetching the agent card. ACP checks the SDK, executable and working directory locally. A ready status does not guarantee model access or predict response time.</p>
+  </section>
+  <section id="usage">
+    <h2>Usage and cost</h2>
+    <p>Filter recent activity by agent and period. Group by agent, project or local day. Success is the percentage of finished tasks that completed. Average time spans creation to last update for completed, failed, canceled and rejected tasks.</p>
+    <p>Reported and priced counts show coverage. The estimate multiplies input and output tokens by their respective rates per million. Missing counts stay unknown. Check your provider for discounts, subscription terms and final charges.</p>
+    <a href="https://github.com/TonPC64/agent-bridge#readme">Full configuration and MCP tool reference ↗</a>
+  </section>
+</article>
+</main>
+<script>
+  for (const caption of document.querySelectorAll("figcaption")) {
+    const button = document.createElement("button");
+    button.textContent = "Copy";
+    button.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(caption.nextElementSibling.textContent);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select text to copy";
+      }
+      setTimeout(() => button.textContent = "Copy", 2000);
+    };
+    caption.append(button);
+  }
+</script>
+</body>
+</html>

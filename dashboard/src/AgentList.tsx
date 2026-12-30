@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { request } from "./AgentTools";
 import { DetailDialog } from "./DetailDialog";
 import type { TaskActivity } from "./TaskList";
 
@@ -17,6 +18,11 @@ export interface Agent {
   enabled?: boolean;
   provider?: string;
   protocol?: "acp";
+  cwd?: string;
+  project?: string;
+  capabilities?: string[];
+  usd_per_million?: { input: number; output: number };
+  health?: { checked_at: number; latency_ms: number };
   description?: string;
   version?: string;
   url?: string | null;
@@ -60,7 +66,12 @@ function sortAgentsByProvider(agents: Agent[]): Agent[] {
     .flatMap(([, items]) => items);
 }
 
-export function AgentList({ agents, tasks = [], onToggle }: { agents: Agent[]; tasks?: TaskActivity[]; onToggle?: (name: string, enabled: boolean) => void }) {
+interface Actions {
+  onEdit?: (agent: Agent) => void;
+  onTry?: (name: string) => void;
+}
+
+export function AgentList({ agents, tasks = [], onToggle, ...actions }: Actions & { agents: Agent[]; tasks?: TaskActivity[]; onToggle?: (name: string, enabled: boolean) => void }) {
   if (agents.length === 0) {
     return <p className="empty-state" role="status">No agents configured yet.</p>;
   }
@@ -72,6 +83,7 @@ export function AgentList({ agents, tasks = [], onToggle }: { agents: Agent[]; t
     <div className="agent-grid agent-grid-compact">
       {ordered.map((agent) => (
         <AgentCard
+          {...actions}
           agent={agent}
           onToggle={toggleHandler}
           key={agent.name}
@@ -83,21 +95,32 @@ export function AgentList({ agents, tasks = [], onToggle }: { agents: Agent[]; t
 }
 
 async function setEnabled(name: string, enabled: boolean) {
-  await fetch(`/api/agents/${encodeURIComponent(name)}/enabled`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
+  await request(`/api/agents/${encodeURIComponent(name)}/enabled`, { enabled });
 }
 
-function AgentCard({ agent, taskCount, onToggle }: { agent: Agent; taskCount: number; onToggle: (name: string, enabled: boolean) => void }) {
+function AgentCard({ agent, taskCount, onToggle, onEdit, onTry }: Actions & { agent: Agent; taskCount: number; onToggle: (name: string, enabled: boolean) => void }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const skills = agent.skills ?? [];
   const active = agent.enabled !== false;
+  const status = !active ? "inactive" : agent.reachable ? "reachable" : "unreachable";
   const headingId = `agent-${agent.name.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
 
+  async function toggle() {
+    setBusy(true);
+    setError("");
+    try { await onToggle(agent.name, !active); }
+    catch { setError("Could not update this agent. Check your sign-in and registry."); }
+    finally { setBusy(false); }
+  }
+
   return (
-    <article className={`agent-card${active ? (agent.reachable ? "" : " agent-card-unreachable") : " agent-card-inactive"}`} aria-labelledby={headingId} tabIndex={0} onClick={() => setDetailsOpen(true)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setDetailsOpen(true); } }}>
+    <article className={`agent-card${active ? (agent.reachable ? "" : " agent-card-unreachable") : " agent-card-inactive"}`} aria-labelledby={headingId} tabIndex={0} onClick={() => setDetailsOpen(true)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setDetailsOpen(true); } }}>
       <header className="agent-card-header">
         <h3 id={headingId}>{agent.name}</h3>
-        <button type="button" role="switch" aria-checked={active} aria-label={`${agent.name} active`} title={active ? "Active, click to deactivate" : "Inactive, click to activate"} className={`ios-toggle${active ? " ios-toggle-on" : ""}`} onClick={(event) => { event.stopPropagation(); onToggle(agent.name, !active); }} onKeyDown={(event) => event.stopPropagation()}><span className="ios-toggle-knob" /></button>
-        <span className={`agent-status-dot agent-status-${!active ? "inactive" : agent.reachable ? "reachable" : "unreachable"}`} role="status" aria-live="polite" aria-label={`${agent.name} is ${agent.reachable ? "reachable" : "unreachable"}`} title={`${agent.name} is ${agent.reachable ? "reachable" : "unreachable"}`} />
+        <button type="button" role="switch" disabled={busy} aria-checked={active} aria-label={`${agent.name} active`} title={active ? "Active, click to deactivate" : "Inactive, click to activate"} className={`ios-toggle${active ? " ios-toggle-on" : ""}`} onClick={(event) => { event.stopPropagation(); void toggle(); }} onKeyDown={(event) => event.stopPropagation()}><span className="ios-toggle-knob" /></button>
+        <span className={`agent-status-dot agent-status-${status}`} role="status" aria-live="polite" aria-label={`${agent.name} is ${status}`} title={`${agent.name} is ${status}`} />
       </header>
 
       <p className="agent-task-count">
@@ -105,8 +128,19 @@ function AgentCard({ agent, taskCount, onToggle }: { agent: Agent; taskCount: nu
         {agent.protocol === "acp" && <span className="agent-acp-tag" title="Agent Client Protocol">ACP</span>}
         {!active && <span className="agent-inactive-tag">Inactive</span>}
       </p>
+      {active && agent.health && <p className="health-line">
+        {agent.reachable ? (agent.protocol === "acp" ? "Local check" : "Card fetch") : "Check failed"} · {agent.health.latency_ms} ms
+      </p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {detailsOpen && <DetailDialog title={`${agent.name} details`} closeLabel={`Close ${agent.name} details`} onClose={() => setDetailsOpen(false)}>
         <p>Status <span className={`badge ${!active ? "" : agent.reachable ? "badge-ok" : "badge-error"}`}>{!active ? "inactive" : agent.reachable ? "reachable" : "unreachable"}</span></p>
+        {active && agent.health && <p className="form-note">
+          {agent.protocol === "acp" ? "Local adapter and workspace check" : "A2A card request"} · {agent.health.latency_ms} ms · {new Date(agent.health.checked_at * 1000).toLocaleString()}
+        </p>}
+        <div className="bridge-actions">
+          {onEdit && <button className="action" onClick={() => { setDetailsOpen(false); onEdit(agent); }}>Edit agent</button>}
+          {onTry && active && <button className="action primary" onClick={() => { setDetailsOpen(false); onTry(agent.name); }}>Try prompt</button>}
+        </div>
         {agent.description && <p className="agent-description">{agent.description}</p>}
         {agent.configured_url && <dl className="agent-metadata"><div><dt>Address</dt><dd><code>{agent.configured_url}</code></dd></div></dl>}
         {!agent.reachable && agent.error && <p className="agent-error" role="alert">Connection issue: {agent.error}</p>}

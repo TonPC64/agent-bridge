@@ -10,13 +10,13 @@ tasks to remote [A2A](https://a2a-protocol.org) agents and local
 Give a local agent a [custom role](#give-an-acp-agent-a-role), route a task
 by capability and follow its progress in the optional dashboard.
 
-[Install](#install-from-pypi) · [Try the live demo](https://tonpc64.github.io/agent-bridge/) · [GitHub](https://github.com/TonPC64/agent-bridge) · [MIT License](https://github.com/TonPC64/agent-bridge/blob/main/LICENSE)
+[Install](#install-from-pypi) · [Documentation](https://tonpc64.github.io/agent-bridge/docs/) · [Try the live demo](https://tonpc64.github.io/agent-bridge/) · [GitHub](https://github.com/TonPC64/agent-bridge) · [MIT License](https://github.com/TonPC64/agent-bridge/blob/main/LICENSE)
 
 ## Dashboard preview
 
 Open an agent card to inspect its skills and instructions, or select a task
 to see its status and recent activity. The [demo](https://tonpc64.github.io/agent-bridge/)
-uses mock data. Toggling an agent only changes the page in your browser.
+uses mock data. Agent edits last until refresh and playground replies are simulated.
 
 ![Agent Bridge dashboard showing connected agents and task activity](https://github.com/TonPC64/agent-bridge/releases/download/v0.3.0/dashboard-desktop.png)
 
@@ -159,6 +159,11 @@ use trusted MCP clients and workspaces. The bridge rejects ACP entries in
 automatically discovered project files and through `a2a_add_agent`.
 
 #### Give an ACP agent a role
+
+Open the agent card and choose **Edit agent** to set a description and
+role instructions. The optional `role_instructions` field overrides
+`instructions_file` for new sessions. Clear it to use the file again.
+Both sources are visible to dashboard and MCP users. Keep secrets out.
 
 Set `description` for the agent card. Each `capabilities` entry appears as
 a skill and opts the agent into routing for that capability and project.
@@ -326,7 +331,17 @@ is still running, it returns `done: false` with a `task_id`; poll it with
 
 The optional standalone dashboard shows configured agents, their
 status/skills, and live task activity from bridge processes on the same
-machine. Operators can toggle agents and optionally review ACP requests.
+machine. Health checks run every minute while the directory is open.
+**Check health** measures A2A card fetch time or validates a local ACP
+adapter and workspace. Disabled agents are skipped.
+
+Set `A2A_BRIDGE_DASHBOARD_TOKEN` before starting the dashboard to unlock
+**Add agent**, **Edit agent**, removal and **Playground**. Anyone with the
+token can change the registry and run agents with your account's permissions.
+Use trusted workspaces and connections only. The playground sends real
+prompts and records replies in activity history. Keep saved headers and
+custom ACP commands in the trusted registry file.
+See the [setup guide](https://tonpc64.github.io/agent-bridge/docs/) for examples.
 
 Install the `dashboard` profile and build the assets before starting it:
 
@@ -361,7 +376,10 @@ existing installation, rebuild the dashboard and restart the dashboard,
 bridge, and updated agents. Keep `A2A_BRIDGE_DASHBOARD=1` enabled on the bridge.
 
 **Usage and cost** groups recent tasks by handling agent, project or local
-creation day within the selected period and agent filter. Supply your own
+creation day within the selected period and agent filter. Success is the
+share of finished tasks that completed successfully. Average duration
+uses creation to last update for completed, failed, canceled and rejected
+tasks, even when an agent omits token counts. Supply your own
 `usd_per_million` rates. The example prices above are illustrative.
 Estimates use reported input and output counts at the configured rates
 when both counts are available. Cache discounts, subscriptions and tiered

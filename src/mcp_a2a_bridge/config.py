@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from collections.abc import Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,6 +41,7 @@ class AgentEntry:
     usd_per_million: dict[str, float] | None = None
     command: tuple[str, ...] = field(default=(), repr=False)
     description: str | None = None
+    role_instructions: str | None = field(default=None, repr=False)
 
     @property
     def is_acp(self) -> bool:
@@ -69,8 +72,12 @@ def resolve_config_path(
 
 
 def load_registry(path: Path) -> Registry:
+    return parse_registry(path, read_config(path))
+
+
+def read_config(path: Path) -> dict:
     if not path.is_file():
-        return Registry(path=path, agents={})
+        return {"agents": {}}
 
     try:
         raw = json.loads(path.read_text())
@@ -84,7 +91,12 @@ def load_registry(path: Path) -> Registry:
     if not isinstance(specs, dict):
         raise ConfigError(f'{path}: "agents" must be an object')
 
+    return raw
+
+
+def parse_registry(path: Path, raw: dict) -> Registry:
     agents: dict[str, AgentEntry] = {}
+    specs = raw.get("agents", {})
     for name, spec in specs.items():
         if not isinstance(spec, dict):
             raise ConfigError(f'{path}: agent "{name}" must be an object')
@@ -129,6 +141,13 @@ def load_registry(path: Path) -> Registry:
             ):
                 raise ConfigError(f'ACP agent "{name}" requires an absolute instructions_file path')
 
+        role = spec.get("role_instructions")
+        if role is not None and (
+            not url.startswith("acp://") or not isinstance(role, str)
+            or not role.strip() or len(role) > MAX_INSTRUCTIONS_CHARS
+        ):
+            raise ConfigError(f'Invalid ACP role instructions for "{name}"')
+
         command = ()
         if url.rstrip("/") == "acp://custom":
             argv = spec.get("command")
@@ -158,42 +177,43 @@ def load_registry(path: Path) -> Registry:
             usd_per_million=rates,
             command=command,
             description=description,
+            role_instructions=role,
         )
 
     return Registry(path=path, agents=agents)
 
 
+@contextmanager
+def edit_config(path: Path):
+    """Validate the entire registry before atomically replacing its private file."""
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    before = target.stat() if target.exists() else None
+    raw = read_config(path)
+    yield raw.setdefault("agents", {})
+    parse_registry(path, raw)
+    out = tempfile.NamedTemporaryFile(dir=target.parent, mode="w", delete=False)
+    temp = Path(out.name)
+    try:
+        with out:
+            json.dump(raw, out, indent=2)
+            out.write("\n")
+        if before != (target.stat() if target.exists() else None):
+            raise ConfigError("Registry changed during edit")
+        temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def save_agent(path: Path, entry: AgentEntry) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    raw: dict = {"agents": {}}
-    if path.is_file():
-        try:
-            existing = json.loads(path.read_text())
-        except json.JSONDecodeError as exc:
-            raise ConfigError(f"{path} is not valid JSON: {exc}") from exc
-        if isinstance(existing, dict):
-            raw = existing
-            if not isinstance(raw.get("agents"), dict):
-                raw["agents"] = {}
-
-    previous = raw["agents"].get(entry.name, {})
-    if previous.get("capabilities") or previous.get("url", "").startswith("acp://"):
-        raise ConfigError("Cannot replace a trusted agent through MCP")
-
-    # keep hand-edited keys (e.g. instructions_file) when re-saving an entry
-    raw["agents"][entry.name] = {
-        **previous,
-        "url": entry.url,
-        "headers": entry.headers,
-    }
-    path.write_text(json.dumps(raw, indent=2) + "\n")
+    with edit_config(path) as agents:
+        previous = agents.get(entry.name, {})
+        if previous.get("capabilities") or previous.get("url", "").startswith("acp://"):
+            raise ConfigError("Cannot replace a trusted agent through MCP")
+        agents[entry.name] = {**previous, "url": entry.url, "headers": entry.headers}
 
 
 def set_enabled(path: Path, name: str, enabled: bool) -> None:
     """Flip one agent's "enabled" flag in the registry file, keeping everything else."""
-    raw = json.loads(path.read_text())
-    if name not in raw.get("agents", {}):
-        raise KeyError(name)
-    raw["agents"][name]["enabled"] = enabled
-    path.write_text(json.dumps(raw, indent=2) + "\n")
+    with edit_config(path) as agents:
+        agents[name]["enabled"] = enabled

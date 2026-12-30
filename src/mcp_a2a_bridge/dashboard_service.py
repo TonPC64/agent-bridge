@@ -80,10 +80,11 @@ def build_poll_task(
                     mtime_ns = None
                 if mtime_ns != last_config_mtime_ns:
                     last_config_mtime_ns = mtime_ns
-                    if registry.reload(load_registry(config_path)):
-                        if agent_aliases is not None:
-                            agent_aliases.clear()
-                            agent_aliases.update(registry.http_aliases())
+                    changed = registry.reload(load_registry(config_path))
+                    if agent_aliases is not None:
+                        agent_aliases.clear()
+                        agent_aliases.update(registry.http_aliases())
+                    if changed:
                         await registry.resolve_all()
 
             rows = merge_task_activity(

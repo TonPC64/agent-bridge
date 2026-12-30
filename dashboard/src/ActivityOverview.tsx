@@ -141,7 +141,7 @@ export function ActivityOverview({ tasks }: { tasks: TaskActivity[] }) {
 
 function UsageSummary({ tasks }: { tasks: TaskActivity[] }) {
   const [group, setGroup] = useState("Agent");
-  if (!tasks.some((task) => task.usage)) return null;
+  if (!tasks.length) return null;
   const groups = new Map<string, TaskActivity[]>();
   for (const task of tasks) {
     const name = group === "Day" ? localInput(new Date(task.created_at * 1000)).slice(0, 10)
@@ -152,8 +152,15 @@ function UsageSummary({ tasks }: { tasks: TaskActivity[] }) {
   function row(name: string, items: TaskActivity[]) {
     const counts = items.flatMap((task) => task.usage?.total_tokens ?? []);
     const prices = items.flatMap((task) => task.details?.estimated_usd ?? []);
+    const finished = items.filter(t => ["completed", "failed", "canceled", "rejected"].includes(t.state));
+    const completed = finished.filter(t => t.state === "completed");
+    const durations = finished.map(t => t.updated_at - t.created_at).filter(t => Number.isFinite(t) && t >= 0);
+    const mean = durations.reduce((sum, seconds) => sum + seconds, 0) / durations.length;
     return <tr key={name}>
       <th scope="row">{name}<small>{items.length} {items.length === 1 ? "task" : "tasks"}</small></th>
+      <td>{finished.length ? Math.round(100 * completed.length / finished.length) + "%" : "—"}
+        <small>{completed.length} of {finished.length} finished</small></td>
+      <td>{durations.length ? mean.toFixed(1) + " s" : "—"}</td>
       <td>{counts.length ? counts.reduce((a, b) => a + b).toLocaleString() : "—"}<small>{counts.length} reported</small></td>
       <td>{prices.length ? formatCost(prices.reduce((a, b) => a + b)) : "—"}<small>{prices.length} priced</small></td>
     </tr>;
@@ -166,10 +173,10 @@ function UsageSummary({ tasks }: { tasks: TaskActivity[] }) {
       </select></label>
     </div>
     <table className="usage-table">
-      <thead><tr><th>{group}</th><th>Tokens</th><th>Est. USD</th></tr></thead>
+      <thead><tr><th>{group}</th><th>Success</th><th>Avg. time</th><th>Tokens</th><th>Est. USD</th></tr></thead>
       <tbody>{[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, items]) => row(name, items))}</tbody>
       <tfoot>{row("Total", tasks)}</tfoot>
     </table>
-    <p className="activity-note">Includes reported totals and available cost estimates for the selected period.</p>
+    <p className="activity-note">Success and mean duration cover finished tasks in this period. Token and cost totals include only reported usage and available estimates.</p>
   </section>;
 }

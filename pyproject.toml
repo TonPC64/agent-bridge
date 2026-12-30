@@ -1,6 +1,6 @@
 [project]
 name = "a2a-mcp-bridge"
-version = "0.3.1"
+version = "0.4.0"
 description = "Agent Bridge connects coding agents to remote A2A and local ACP agents through one MCP server."
 readme = "README.md"
 license = "MIT"
@@ -23,6 +23,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/TonPC64/agent-bridge"
+Documentation = "https://tonpc64.github.io/agent-bridge/docs/"
 Demo = "https://tonpc64.github.io/agent-bridge/"
 Repository = "https://github.com/TonPC64/agent-bridge"
 Issues = "https://github.com/TonPC64/agent-bridge/issues"
