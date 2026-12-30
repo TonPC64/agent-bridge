@@ -1,19 +1,44 @@
 ---
 name: a2a-delegate
-description: Discover connected A2A agents and delegate tasks through the a2a-mcp-bridge MCP server.
-version: 0.1.0
+description: Auto-select between built-in subagents and agent-bridge (local ACP or remote A2A) delegation, then discover connected agents and run tasks through the a2a-mcp-bridge MCP server.
+version: 0.2.0
 author: TonPC64
 license: MIT
 platforms: [linux, macos, windows]
 metadata:
   hermes:
-    tags: [A2A, MCP, Delegation, Agents]
+    tags: [A2A, ACP, MCP, Delegation, Subagents, Agents]
     related_skills: [setup, llm-council]
 ---
 
 # A2A Delegate Skill
 
-Use this workflow whenever you need to send a task to another agent connected via the `a2a-mcp-bridge` MCP server (for planning, implementation, code review, or multi-model synthesis).
+Use this workflow to decide whether a task belongs on a **built-in subagent** or on **agent-bridge** (local ACP / remote A2A via the `a2a-mcp-bridge` MCP server), and then delegate it safely.
+
+## Auto-Select: Built-in Subagent vs. agent-bridge
+
+Evaluate the task before dispatching. Default to **built-in subagents** for small, single-vendor steps; automatically switch to **agent-bridge** when any row below applies:
+
+| Signal / Need | Use | Why |
+|---|---|---|
+| Fast, lightweight lookup, small refactor, or test run inside the current CLI | **Built-in subagent** | Lower startup overhead, same workspace, zero bridge hop |
+| Multi-vendor / multi-model diversity (e.g., second-opinion review from another model family) | **agent-bridge** (ACP or A2A) | Avoids single-vendor blind spots by pairing CLIs like Claude Code, Codex, Copilot, and Antigravity |
+| Reuse existing CLI auth & subscriptions (`agy`, `copilot`, `codex-acp`, `claude-agent-acp`) | **agent-bridge** (local ACP) | Runs under already signed-in local accounts without duplicate API keys |
+| Remote, cloud, or cross-machine specialized agent | **agent-bridge** (remote A2A) | Built-in subagents cannot reach agents outside the current terminal |
+| Reusable custom role (`instructions_file`) shared across MCP hosts | **agent-bridge** | Defined once in `~/.config/a2a-bridge/agents.json` and callable from any MCP host |
+| Centralized observability & explicit permission gating | **agent-bridge** + dashboard | Tracks plans, tool calls, token usage, and `input_required` approvals in one web UI |
+| Unbiased, clean context isolation | **agent-bridge** | External agents start with a fresh context window free of parent conversation history |
+
+### Choosing the right bridge tool
+
+- **Specific agent known** (e.g., `codex_local`, `agy_local`, `llm_council`) → `a2a_send_message`
+- **Capability/role known, agent flexible** (e.g., `review`, `planning`) → `a2a_route_message(capability, message, project?)`
+- **Sequential multi-agent handoff** (e.g., planner → implementer → reviewer) → `a2a_run_workflow(agents, message)`
+- **Continue an existing ACP conversation** → `a2a_manage_sessions()` then `a2a_send_message` with its `context_id`
+
+### Fallback rule
+
+If `agent-bridge` is unavailable or `a2a_list_agents` returns no `enabled: true` and `reachable: true` agent matching the task, fall back to a built-in subagent (or execute directly) and note briefly why external delegation was skipped.
 
 ## MCP Tools
 
