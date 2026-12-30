@@ -1,5 +1,25 @@
 # <img src="https://raw.githubusercontent.com/TonPC64/agent-bridge/main/dashboard/public/favicon.svg" width="40" height="40" alt=""> Agent Bridge
 
+## Deprecated — install [agent-bridge-mcp](https://pypi.org/project/agent-bridge-mcp/)
+
+This is the final release of `a2a-mcp-bridge`. Existing downloads remain available.
+All future updates will be published as **agent-bridge-mcp**.
+
+For a new install, run `uv tool install agent-bridge-mcp` or use
+`uvx --from agent-bridge-mcp agent-bridge` to run it directly.
+
+**Migrating an existing install?** Uninstall `a2a-mcp-bridge` from that environment
+first. Both packages install the same Python files. Install `agent-bridge-mcp`
+with the same extras, such as `dashboard` or `acp`, then restart your bridge
+and dashboard. The new commands are `agent-bridge` and `agent-bridge-dashboard`.
+The previous commands, registry and environment variables still work.
+
+[Current installation guide](https://github.com/TonPC64/agent-bridge#install-from-pypi) · [New PyPI package](https://pypi.org/project/agent-bridge-mcp/)
+
+---
+
+## Archived documentation for a2a-mcp-bridge
+
 **Connect AI agents across MCP, A2A and ACP.**
 
 [![PyPI version](https://img.shields.io/pypi/v/a2a-mcp-bridge.svg?label=PyPI)](https://pypi.org/project/a2a-mcp-bridge/)
