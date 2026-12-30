@@ -42,7 +42,7 @@ and Node.js 24.15+ for the frontend build.
 ```sh
 npm --prefix dashboard ci && npm --prefix dashboard run build
 A2A_BRIDGE_DASHBOARD_HOST=127.0.0.1 A2A_BRIDGE_DASHBOARD_PORT=9110 \
-  .venv/bin/a2a-mcp-bridge-dashboard &
+  .venv/bin/agent-bridge-dashboard &
 dashboard_pid=$!
 ```
 
@@ -51,7 +51,7 @@ Open [the demo dashboard](http://127.0.0.1:9110). To stop it later, run
 
 ## Send a message
 
-Start your MCP client from that shell with `.venv/bin/a2a-mcp-bridge` as
+Start your MCP client from that shell with `.venv/bin/agent-bridge` as
 its stdio server. For clients with an environment allowlist, pass the four
 exported variables above explicitly. Use the same server connection throughout.
 

@@ -2,7 +2,7 @@
 
 **Connect AI agents across MCP, A2A and ACP.**
 
-[![PyPI version](https://img.shields.io/pypi/v/a2a-mcp-bridge.svg?label=PyPI)](https://pypi.org/project/a2a-mcp-bridge/)
+[![PyPI version](https://img.shields.io/pypi/v/agent-bridge.svg?label=PyPI)](https://pypi.org/project/agent-bridge/)
 
 Agent Bridge lets GitHub Copilot CLI, Claude Code, Codex and Hermes delegate
 tasks to remote [A2A](https://a2a-protocol.org) agents and local
@@ -30,18 +30,25 @@ in the 24.x series. The PyPI package includes the built dashboard.
 
 ### Install from PyPI
 
-The PyPI package and CLI commands both use the `a2a-mcp-bridge` name (`mcp-a2a-bridge` and `mcp-a2a-bridge-dashboard` remain as compatibility aliases).
+Use `agent-bridge` for new installs. Existing `a2a-mcp-bridge` installations
+keep working. To switch, remove the old package from the target environment
+before installing `agent-bridge` with the same extras. Both packages provide
+the same Python module and command paths.
+
+The new package includes `agent-bridge` and `agent-bridge-dashboard` and
+keeps the `a2a-mcp-bridge` and `mcp-a2a-bridge` commands and their
+`-dashboard` variants for existing configurations.
 
 ```bash
-uvx a2a-mcp-bridge
-uv tool install a2a-mcp-bridge
-claude mcp add a2a -- uvx a2a-mcp-bridge
+uvx agent-bridge
+uv tool install agent-bridge
+claude mcp add a2a -- uvx agent-bridge
 ```
 
 The dashboard needs the extra:
 
 ```bash
-uvx --from 'a2a-mcp-bridge[dashboard]' a2a-mcp-bridge-dashboard
+uvx --from 'agent-bridge[dashboard]' agent-bridge-dashboard
 ```
 
 ### MCP only
@@ -239,7 +246,7 @@ to poll and continue. The bridge retains the latest 32 paused workflows in memor
 Each host should start the same local checkout command:
 
 ```text
-uv run --directory /absolute/path/to/agent-bridge a2a-mcp-bridge
+uv run --directory /absolute/path/to/agent-bridge agent-bridge
 ```
 
 This uses the editable installation created above. Configure the host with
@@ -257,7 +264,7 @@ the following portable path placeholder.
         "run",
         "--directory",
         "/absolute/path/to/agent-bridge",
-        "a2a-mcp-bridge"
+        "agent-bridge"
       ]
     }
   }
@@ -267,7 +274,7 @@ the following portable path placeholder.
 **Claude Code:**
 
 ```bash
-claude mcp add a2a -- uv run --directory /absolute/path/to/agent-bridge a2a-mcp-bridge
+claude mcp add a2a -- uv run --directory /absolute/path/to/agent-bridge agent-bridge
 ```
 
 **Codex** — add this to `~/.codex/config.toml`:
@@ -275,14 +282,14 @@ claude mcp add a2a -- uv run --directory /absolute/path/to/agent-bridge a2a-mcp-
 ```toml
 [mcp_servers.a2a]
 command = "uv"
-args = ["run", "--directory", "/absolute/path/to/agent-bridge", "a2a-mcp-bridge"]
+args = ["run", "--directory", "/absolute/path/to/agent-bridge", "agent-bridge"]
 ```
 
 **Hermes:** use its MCP server registration UI or command, choose a `stdio`
 server, and supply the command `uv` with these arguments:
 
 ```text
-run --directory /absolute/path/to/agent-bridge a2a-mcp-bridge
+run --directory /absolute/path/to/agent-bridge agent-bridge
 ```
 
 Restart the host after registration, then call `a2a_list_agents` to confirm
@@ -350,7 +357,7 @@ cd /absolute/path/to/agent-bridge
 uv sync --extra dashboard --locked
 npm --prefix dashboard ci
 npm --prefix dashboard run build
-uv run a2a-mcp-bridge-dashboard
+uv run agent-bridge-dashboard
 ```
 
 It listens only on `127.0.0.1:9100` by default. Open
@@ -412,7 +419,7 @@ dashboard. Add this environment variable to the MCP server configuration (or
 when launching it manually):
 
 ```bash
-A2A_BRIDGE_DASHBOARD=1 uv run --directory /absolute/path/to/agent-bridge a2a-mcp-bridge
+A2A_BRIDGE_DASHBOARD=1 uv run --directory /absolute/path/to/agent-bridge agent-bridge
 ```
 
 Bridge processes without that flag keep activity in memory and do not appear
@@ -445,7 +452,7 @@ TLS-terminating reverse proxy with its own network access controls:
 ```bash
 export A2A_BRIDGE_DASHBOARD_HOST=0.0.0.0
 export A2A_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)"
-uv run a2a-mcp-bridge-dashboard
+uv run agent-bridge-dashboard
 ```
 
 When a token is set, dashboard HTML, static assets, API routes, and SSE routes

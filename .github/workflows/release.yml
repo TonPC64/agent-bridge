@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "agent-bridge-v*"]
 
 permissions:
   contents: read
@@ -28,7 +28,8 @@ jobs:
       - name: Verify tag matches version
         run: |
           version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-          test "${GITHUB_REF_NAME#v}" = "$version"
+          tag="${GITHUB_REF_NAME#agent-bridge-}"
+          test "${tag#v}" = "$version"
       - run: uv build
       - name: Check dashboard is packaged
         run: python -m zipfile -l dist/*.whl | grep 'mcp_a2a_bridge/dashboard_dist/index.html'
@@ -42,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/a2a-mcp-bridge
+      url: https://pypi.org/p/agent-bridge
     permissions:
       id-token: write
     steps:
