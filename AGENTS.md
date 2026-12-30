@@ -1,6 +1,6 @@
 # AI README
 
-This file is the fast-start guide for coding agents working on `mcp-a2a-bridge`.
+This file is the fast-start guide for coding agents working on `agent-bridge`.
 Read it before changing code, then read the relevant skill:
 
 - `skills/setup/SKILL.md` — install and run MCP-only or MCP + dashboard.

@@ -7,7 +7,7 @@ A2A agent on `127.0.0.1:9016` (`examples/run_claude_co_developer.py`, launchd `c
 | Setting | Value |
 |---|---|
 | Model / effort | `claude-sonnet-5-5` (latest Sonnet), effort `medium` |
-| Working dir | the `mcp-a2a-bridge` repo (override with `CLAUDE_CO_DEV_CWD`); also the only `--add-dir` |
+| Working dir | the `agent-bridge` repo (override with `CLAUDE_CO_DEV_CWD`); also the only `--add-dir` |
 | Tools | `Read,Edit,Write,Grep,Glob,Bash` |
 | Permissions | `--permission-mode acceptEdits`; no `--dangerously-skip-permissions` |
 | Limits | 15-minute timeout, heartbeat every 15 s, no memory between tasks (`--no-session-persistence`) |

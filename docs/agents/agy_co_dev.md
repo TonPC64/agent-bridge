@@ -7,7 +7,7 @@ A2A agent on `127.0.0.1:9014` (`examples/run_agy_co_developer.py`, started by la
 | Setting | Value |
 |---|---|
 | Command | `agy --output-format text --mode auto --dangerously-skip-permissions -p <prompt>` |
-| Working dir | the `mcp-a2a-bridge` repo by default; a task can start with `cwd: /path` to use another folder under `AGY_ALLOWED_ROOTS` (default `~/WorkSpace`) |
+| Working dir | the `agent-bridge` repo by default; a task can start with `cwd: /path` to use another folder under `AGY_ALLOWED_ROOTS` (default `~/WorkSpace`) |
 | Permissions | auto mode with all tool permissions auto-approved. **No sandbox**: it can edit any file under its working dir and run commands |
 | Timeout | 10 minutes, heartbeat every 15 s |
 | Model | `gemini-helium-high` (pinned by the bridge for this agent) |

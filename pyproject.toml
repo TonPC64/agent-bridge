@@ -22,10 +22,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/TonPC64/mcp-a2a-bridge"
-Demo = "https://tonpc64.github.io/mcp-a2a-bridge/"
-Repository = "https://github.com/TonPC64/mcp-a2a-bridge"
-Issues = "https://github.com/TonPC64/mcp-a2a-bridge/issues"
+Homepage = "https://github.com/TonPC64/agent-bridge"
+Demo = "https://tonpc64.github.io/agent-bridge/"
+Repository = "https://github.com/TonPC64/agent-bridge"
+Issues = "https://github.com/TonPC64/agent-bridge/issues"
 
 [project.scripts]
 a2a-mcp-bridge = "mcp_a2a_bridge.server:main"

@@ -2,17 +2,17 @@
   "agents": {
     "echo": {
       "url": "acp://custom",
-      "cwd": "~/projects/mcp-a2a-bridge",
-      "command": ["~/projects/mcp-a2a-bridge/.venv/bin/python", "examples/acp/echo_agent.py"]
+      "cwd": "~/projects/agent-bridge",
+      "command": ["~/projects/agent-bridge/.venv/bin/python", "examples/acp/echo_agent.py"]
     },
     "coding": {
       "url": "acp://custom",
-      "cwd": "~/projects/mcp-a2a-bridge",
-      "command": ["~/projects/mcp-a2a-bridge/.venv/bin/python", "examples/acp/coding_agent.py"]
+      "cwd": "~/projects/agent-bridge",
+      "command": ["~/projects/agent-bridge/.venv/bin/python", "examples/acp/coding_agent.py"]
     },
-    "copilot": {"url": "acp://copilot", "cwd": "~/projects/mcp-a2a-bridge", "enabled": false},
-    "antigravity": {"url": "acp://agy", "cwd": "~/projects/mcp-a2a-bridge", "enabled": false},
-    "codex": {"url": "acp://codex", "cwd": "~/projects/mcp-a2a-bridge", "enabled": false},
-    "claude": {"url": "acp://claude", "cwd": "~/projects/mcp-a2a-bridge", "enabled": false}
+    "copilot": {"url": "acp://copilot", "cwd": "~/projects/agent-bridge", "enabled": false},
+    "antigravity": {"url": "acp://agy", "cwd": "~/projects/agent-bridge", "enabled": false},
+    "codex": {"url": "acp://codex", "cwd": "~/projects/agent-bridge", "enabled": false},
+    "claude": {"url": "acp://claude", "cwd": "~/projects/agent-bridge", "enabled": false}
   }
 }

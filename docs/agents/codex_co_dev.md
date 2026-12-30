@@ -7,7 +7,7 @@ A2A agent on `127.0.0.1:9012` (`examples/run_codex_co_developer.py`). Wraps `cod
 | Setting | Value |
 |---|---|
 | Command | `codex exec --sandbox workspace-write --color never -C <bridge repo> <prompt>` |
-| Working dir | the `mcp-a2a-bridge` repo root (`-C`) |
+| Working dir | the `agent-bridge` repo root (`-C`) |
 | Sandbox | `workspace-write`: can edit files in the repo, no unrestricted shell/network |
 | Timeout | 10 minutes, heartbeat every 15 s |
 | Model | Codex CLI default (not set by the bridge) |

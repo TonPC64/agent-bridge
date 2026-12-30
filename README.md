@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/TonPC64/mcp-a2a-bridge/main/dashboard/public/favicon.svg" width="40" height="40" alt=""> Agent Bridge
+# <img src="https://raw.githubusercontent.com/TonPC64/agent-bridge/main/dashboard/public/favicon.svg" width="40" height="40" alt=""> Agent Bridge
 
 **Connect AI agents across MCP, A2A and ACP.**
 
@@ -10,17 +10,17 @@ tasks to remote [A2A](https://a2a-protocol.org) agents and local
 Give a local agent a [custom role](#give-an-acp-agent-a-role), route a task
 by capability and follow its progress in the optional dashboard.
 
-[Install](#install-from-pypi) · [Try the live demo](https://tonpc64.github.io/mcp-a2a-bridge/) · [GitHub](https://github.com/TonPC64/mcp-a2a-bridge) · [MIT License](https://github.com/TonPC64/mcp-a2a-bridge/blob/main/LICENSE)
+[Install](#install-from-pypi) · [Try the live demo](https://tonpc64.github.io/agent-bridge/) · [GitHub](https://github.com/TonPC64/agent-bridge) · [MIT License](https://github.com/TonPC64/agent-bridge/blob/main/LICENSE)
 
 ## Dashboard preview
 
 Open an agent card to inspect its skills and instructions, or select a task
-to see its status and recent activity. The [demo](https://tonpc64.github.io/mcp-a2a-bridge/)
+to see its status and recent activity. The [demo](https://tonpc64.github.io/agent-bridge/)
 uses mock data. Toggling an agent only changes the page in your browser.
 
-![Agent Bridge dashboard showing connected agents and task activity](https://github.com/TonPC64/mcp-a2a-bridge/releases/download/v0.3.0/dashboard-desktop.png)
+![Agent Bridge dashboard showing connected agents and task activity](https://github.com/TonPC64/agent-bridge/releases/download/v0.3.0/dashboard-desktop.png)
 
-[Mobile preview](https://github.com/TonPC64/mcp-a2a-bridge/releases/download/v0.3.0/dashboard-mobile.png) · [Run the demo locally](#frontend-mock-data)
+[Mobile preview](https://github.com/TonPC64/agent-bridge/releases/download/v0.3.0/dashboard-mobile.png) · [Run the demo locally](#frontend-mock-data)
 
 ## Choose your setup
 
@@ -50,8 +50,8 @@ Install and run the MCP bridge only. This does not require Node.js/npm or a
 dashboard frontend build.
 
 ```bash
-git clone https://github.com/TonPC64/mcp-a2a-bridge.git mcp-a2a-bridge
-cd mcp-a2a-bridge
+git clone https://github.com/TonPC64/agent-bridge.git
+cd agent-bridge
 uv sync --locked
 ```
 
@@ -62,8 +62,8 @@ assets. Node.js and npm are needed only for this build (or frontend
 development), not to run an already-built dashboard.
 
 ```bash
-git clone https://github.com/TonPC64/mcp-a2a-bridge.git mcp-a2a-bridge
-cd mcp-a2a-bridge
+git clone https://github.com/TonPC64/agent-bridge.git
+cd agent-bridge
 uv sync --extra dashboard --locked
 npm --prefix dashboard ci
 npm --prefix dashboard run build
@@ -71,7 +71,7 @@ npm --prefix dashboard run build
 
 For development and tests, use `uv sync --all-extras --locked`; it includes
 the Python packages needed by the dashboard test suite. The commands below use
-`/absolute/path/to/mcp-a2a-bridge`. Replace it with the absolute path to your
+`/absolute/path/to/agent-bridge`. Replace it with the absolute path to your
 clone; do not copy another user's path.
 
 ### Configure A2A agents
@@ -110,7 +110,7 @@ writes to the resolved registry file.
 
 ### Connect local coding agents via ACP
 
-Try the [echo and coding examples](https://github.com/TonPC64/mcp-a2a-bridge/tree/main/examples/acp)
+Try the [echo and coding examples](https://github.com/TonPC64/agent-bridge/tree/main/examples/acp)
 without an API key. The walkthrough shows how to run a custom stdio agent
 with `acp://custom`, stream replies and review a one-time permission request.
 
@@ -234,7 +234,7 @@ to poll and continue. The bridge retains the latest 32 paused workflows in memor
 Each host should start the same local checkout command:
 
 ```text
-uv run --directory /absolute/path/to/mcp-a2a-bridge a2a-mcp-bridge
+uv run --directory /absolute/path/to/agent-bridge a2a-mcp-bridge
 ```
 
 This uses the editable installation created above. Configure the host with
@@ -251,7 +251,7 @@ the following portable path placeholder.
       "args": [
         "run",
         "--directory",
-        "/absolute/path/to/mcp-a2a-bridge",
+        "/absolute/path/to/agent-bridge",
         "a2a-mcp-bridge"
       ]
     }
@@ -262,7 +262,7 @@ the following portable path placeholder.
 **Claude Code:**
 
 ```bash
-claude mcp add a2a -- uv run --directory /absolute/path/to/mcp-a2a-bridge a2a-mcp-bridge
+claude mcp add a2a -- uv run --directory /absolute/path/to/agent-bridge a2a-mcp-bridge
 ```
 
 **Codex** — add this to `~/.codex/config.toml`:
@@ -270,14 +270,14 @@ claude mcp add a2a -- uv run --directory /absolute/path/to/mcp-a2a-bridge a2a-mc
 ```toml
 [mcp_servers.a2a]
 command = "uv"
-args = ["run", "--directory", "/absolute/path/to/mcp-a2a-bridge", "a2a-mcp-bridge"]
+args = ["run", "--directory", "/absolute/path/to/agent-bridge", "a2a-mcp-bridge"]
 ```
 
 **Hermes:** use its MCP server registration UI or command, choose a `stdio`
 server, and supply the command `uv` with these arguments:
 
 ```text
-run --directory /absolute/path/to/mcp-a2a-bridge a2a-mcp-bridge
+run --directory /absolute/path/to/agent-bridge a2a-mcp-bridge
 ```
 
 Restart the host after registration, then call `a2a_list_agents` to confirm
@@ -331,7 +331,7 @@ machine. Operators can toggle agents and optionally review ACP requests.
 Install the `dashboard` profile and build the assets before starting it:
 
 ```bash
-cd /absolute/path/to/mcp-a2a-bridge
+cd /absolute/path/to/agent-bridge
 uv sync --extra dashboard --locked
 npm --prefix dashboard ci
 npm --prefix dashboard run build
@@ -379,7 +379,7 @@ To run the dashboard UI without the Python service or SSE, use the opt-in mock
 mode. It includes representative agents and task activity for screenshots:
 
 ```bash
-cd /absolute/path/to/mcp-a2a-bridge/dashboard
+cd /absolute/path/to/agent-bridge/dashboard
 npm ci
 npm run dev:mock -- --host 127.0.0.1
 ```
@@ -387,14 +387,14 @@ npm run dev:mock -- --host 127.0.0.1
 Open the local URL printed by Vite. Normal builds use the live dashboard API
 and SSE. The [Pages workflow](.github/workflows/pages.yml) rebuilds the demo
 when dashboard changes land on `main`. To reproduce the hosted build from
-the repository root, run `VITE_BASE=/mcp-a2a-bridge/ npm --prefix dashboard run build:demo`.
+the repository root, run `VITE_BASE=/agent-bridge/ npm --prefix dashboard run build:demo`.
 
 Enable reporting for every bridge process whose activity should appear in the
 dashboard. Add this environment variable to the MCP server configuration (or
 when launching it manually):
 
 ```bash
-A2A_BRIDGE_DASHBOARD=1 uv run --directory /absolute/path/to/mcp-a2a-bridge a2a-mcp-bridge
+A2A_BRIDGE_DASHBOARD=1 uv run --directory /absolute/path/to/agent-bridge a2a-mcp-bridge
 ```
 
 Bridge processes without that flag keep activity in memory and do not appear
@@ -448,7 +448,7 @@ Node.js 24.15+ and npm are only required to work on the frontend or rebuild
 its bundled assets:
 
 ```bash
-cd /absolute/path/to/mcp-a2a-bridge/dashboard
+cd /absolute/path/to/agent-bridge/dashboard
 npm ci
 npm run dev
 ```

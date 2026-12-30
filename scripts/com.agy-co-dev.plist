@@ -6,11 +6,11 @@
   <string>com.example.agy-co-dev</string>
   <key>ProgramArguments</key>
   <array>
-    <string>__HOME__/WorkSpace/AI/mcp-a2a-bridge/.venv/bin/python3</string>
-    <string>__HOME__/WorkSpace/AI/mcp-a2a-bridge/examples/run_agy_co_developer.py</string>
+    <string>__REPO__/.venv/bin/python3</string>
+    <string>__REPO__/examples/run_agy_co_developer.py</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>__HOME__/WorkSpace/AI/mcp-a2a-bridge</string>
+  <string>__REPO__</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>

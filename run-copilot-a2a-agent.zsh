@@ -30,7 +30,8 @@ if (( ! _litellm_ready )); then
   exit 75
 fi
 
-export PYTHONPATH="$HOME/WorkSpace/AI/mcp-a2a-bridge/examples:$HOME/WorkSpace/AI/mcp-a2a-bridge/src${PYTHONPATH:+:$PYTHONPATH}"
-exec $HOME/WorkSpace/AI/mcp-a2a-bridge/.venv/bin/python3 \
-  $HOME/WorkSpace/AI/mcp-a2a-bridge/examples/run_copilot_main_dev.py \
+repo="${0:A:h}"
+export PYTHONPATH="$repo/examples:$repo/src${PYTHONPATH:+:$PYTHONPATH}"
+exec "$repo/.venv/bin/python3" \
+  "$repo/examples/run_copilot_main_dev.py" \
   --port 9010 --cwd $HOME/WorkSpace
