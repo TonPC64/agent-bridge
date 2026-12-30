@@ -49,16 +49,37 @@ def _login_page(logo_url: str, error: bool = False) -> str:
 {icon}
 <title>Sign in · Agent Bridge</title><style>
 :root {{ color:#edf6ff; background:#071226; font-family:Inter,ui-sans-serif,system-ui,sans-serif; font-synthesis:none; }}
-* {{ box-sizing:border-box; }} body {{ display:grid; min-width:320px; min-height:100vh; place-items:center; margin:0; padding:1.25rem; background:radial-gradient(circle at 12% -5%,#37d7ff36,transparent 34rem),radial-gradient(circle at 90% 12%,#9b75ff30,transparent 30rem),linear-gradient(135deg,#061024,#10284a 52%,#091a34); }}
-body::before {{ position:fixed; z-index:-1; inset:0; content:""; background-image:linear-gradient(#c7efff08 1px,transparent 1px),linear-gradient(90deg,#c7efff08 1px,transparent 1px); background-size:42px 42px; mask-image:linear-gradient(to bottom,black,transparent 76%); }}
-.login-card {{ width:min(100%,28rem); padding:clamp(1.5rem,7vw,2.5rem); border:1px solid #d8f4ff36; border-radius:1.5rem; background:linear-gradient(125deg,#e9faff16,#a6dfff0a 48%,#a58dff13); box-shadow:inset 0 1px #ffffff38,inset 0 -1px #000b,0 1.8rem 4rem #0000005c,0 0 2.5rem #75c9ff0a; backdrop-filter:blur(28px) saturate(140%); }}
-.login-card img {{ display:block; margin-bottom:1rem; }}
-@media (max-width:680px) {{ .login-card img {{ width:40px; height:40px; }} }}
-.eyebrow {{ margin:0 0 .65rem; color:#9bdcf5; font-size:.68rem; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }} h1 {{ margin:0; font-size:clamp(2rem,9vw,3.2rem); line-height:.95; letter-spacing:-.06em; }} .lede {{ margin:1rem 0 1.75rem; color:#c2d2e5; line-height:1.55; }} form {{ display:grid; gap:.65rem; }} label {{ color:#dff7ff; font-size:.88rem; font-weight:750; }} input {{ width:100%; min-height:3rem; padding:.7rem .8rem; border:1px solid #b6eeec55; border-radius:.7rem; color:#edf6ff; background:#020c1f8c; font:inherit; }} input:focus-visible,button:focus-visible {{ outline:2px solid #a5eaff; outline-offset:3px; }} button {{ min-height:3rem; margin-top:.5rem; border:1px solid #b6eeec88; border-radius:.7rem; color:#071226; background:#a5eaff; box-shadow:inset 0 1px #fff8,0 .6rem 1.8rem #0006; font:inherit; font-weight:800; cursor:pointer; }} button:hover {{ background:#c3f2ff; }} .login-error {{ margin:.25rem 0 .5rem; padding:.7rem .8rem; border:1px solid #ff9da35c; border-radius:.65rem; color:#ffcbd0; background:#ff68751c; line-height:1.4; }} .hint {{ margin:1.2rem 0 0; color:#9bb5c9; font-size:.78rem; line-height:1.5; }}
-@media (max-width:420px) {{ body {{ padding:.75rem; }} .login-card {{ border-radius:1.15rem; }} }} @media (prefers-reduced-motion:reduce) {{ * {{ transition-duration:.01ms!important; }} }}
+* {{ box-sizing:border-box; }}
+body {{ display:grid; min-height:100vh; min-height:100dvh; place-items:center; margin:0; padding:1rem;
+    background:radial-gradient(ellipse at 25% 22%,#14688450,transparent 55%),
+    radial-gradient(ellipse at 80% 80%,#503ba444,transparent 55%),#071226; }}
+.login-card {{ width:min(100%,26rem); min-width:0; padding:clamp(1.25rem,6vw,2.25rem);
+    border:1px solid #d8f4ff36; border-radius:1.5rem;
+    background:linear-gradient(135deg,#b6eaff14,#a58dff0a),#0d203bd9;
+    box-shadow:inset 0 1px #ffffff17,0 1.5rem 4rem #0004; }}
+.login-card img {{ display:block; margin:0 auto 1rem; }}
+h1 {{ margin:0; font-size:clamp(1.65rem,7vw,2rem); line-height:1.2; font-weight:650; text-align:center; }}
+.lede {{ margin:.5rem 0 1.75rem; color:#bfcee1; font-size:.94rem; line-height:1.5; text-align:center; text-wrap:balance; }}
+form {{ display:grid; gap:.55rem; }}
+label {{ font-size:.9rem; font-weight:600; }}
+input,button {{ width:100%; min-width:0; min-height:3rem; padding:.7rem .9rem; border-radius:.75rem; font:inherit; }}
+input {{ background:#06152c; color:inherit; border:1px solid #6683a2; }}
+input:focus {{ outline:2px solid #94e5ff; outline-offset:-2px; box-shadow:0 0 0 4px #70dfff1a; }}
+button {{ margin-top:.7rem; border:0; color:#071226; background:#a5eaff; font-weight:650; cursor:pointer; }}
+button:focus-visible {{ outline:2px solid #a5eaff; outline-offset:3px; }}
+button:hover {{ background:#c3f2ff; }}
+.login-error {{ margin:0 0 1rem; color:#ffcbd0; line-height:1.4; }}
 </style></head><body><main class="login-card">
 {logo}
-<p class="eyebrow">Live operations</p><h1>Agent Bridge</h1><p class="lede">Enter the dashboard token to view your connected agents and live activity.</p>{error_message}<form method="post"><label for="dashboard-token">Dashboard token</label><input id="dashboard-token" name="token" type="password" autocomplete="current-password" required autofocus{described_by}><button type="submit">Sign in</button></form><p class="hint">Your token is never stored in this form.</p></main></body></html>"""
+<h1>Agent Bridge</h1>
+<p class="lede">Sign in to manage agents and view activity.</p>
+{error_message}
+<form method="post">
+<label for="dashboard-token">Dashboard token</label>
+<input id="dashboard-token" name="token" type="password" autocomplete="current-password" required autofocus{described_by}>
+<button type="submit">Sign in</button>
+</form>
+</main></body></html>"""
 
 
 async def _wait_for_next(subscriber: "queue.Queue[dict]") -> dict:
