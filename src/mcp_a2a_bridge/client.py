@@ -175,10 +175,21 @@ async def consume_stream(
     outcome the caller can poll on.
     """
     pieces: list[str] = []
+    cached_text = ""
+    pieces_dirty = False
     final_text = ""
     state: int | None = None
     timed_out = False
     usage = None
+
+    def current_text() -> str:
+        nonlocal cached_text, pieces_dirty
+        if final_text:
+            return final_text
+        if pieces_dirty:
+            cached_text = "\n".join(pieces)
+            pieces_dirty = False
+        return cached_text
 
     async def publish() -> None:
         if on_update is None or state is None:
@@ -186,7 +197,7 @@ async def consume_stream(
         await on_update(
             A2AResult(
                 state=state_name(state),
-                text=final_text or "\n".join(pieces),
+                text=current_text(),
                 task_id=task_id,
                 context_id=context_id,
                 done=is_done(state),
@@ -196,7 +207,7 @@ async def consume_stream(
 
     def record(status) -> None:
         """Route a status message: a terminal one is the answer, others are progress."""
-        nonlocal final_text
+        nonlocal final_text, pieces_dirty
         if not status.HasField("message"):
             return
         text = _message_text(status.message)
@@ -206,6 +217,7 @@ async def consume_stream(
             final_text = text
         else:
             pieces.append(text)
+            pieces_dirty = True
 
     try:
         async with asyncio.timeout(timeout_s):
@@ -233,11 +245,13 @@ async def consume_stream(
                         text = summarize_part(part)
                         if text:
                             pieces.append(text)
+                            pieces_dirty = True
 
                 elif which == "message":
                     text = _message_text(chunk.message)
                     if text:
                         pieces.append(text)
+                        pieces_dirty = True
                     task_id = chunk.message.task_id or task_id
                     context_id = chunk.message.context_id or context_id
                     if state is None:
@@ -264,7 +278,7 @@ async def consume_stream(
 
     return A2AResult(
         state=state_name(state),
-        text=final_text or "\n".join(pieces),
+        text=current_text(),
         task_id=task_id,
         context_id=context_id,
         done=is_done(state),

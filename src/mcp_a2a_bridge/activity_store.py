@@ -60,6 +60,9 @@ class SQLiteActivityStore:
                     task_id TEXT, state TEXT, title TEXT, expires REAL, decision TEXT
                 )
             """)
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_activity_updated_at ON activity(updated_at DESC)"
+            )
             connection.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in connection.execute("PRAGMA table_info(activity)")}
             for name in ("source", "destination"):

@@ -143,3 +143,10 @@ def test_usage_survives_migration_restart_and_a_poll_without_counts(tmp_path):
     assert other.list()[0]["usage"] == {"input_tokens": 7, "output_tokens": 0, "total_tokens": 7}
     other.upsert(_entry("t1", 4, usage={"total_tokens": 12}))
     assert store.get("t1")["usage"] == {"total_tokens": 12}
+
+
+def test_activity_updated_at_index_exists(tmp_path):
+    store = SQLiteActivityStore(tmp_path / "activity.sqlite3")
+    with store._connect() as connection:
+        indexes = {row[1] for row in connection.execute("PRAGMA index_list(activity)")}
+    assert "idx_activity_updated_at" in indexes
