@@ -1,12 +1,12 @@
 [project]
 name = "a2a-mcp-bridge"
-version = "0.2.0"
-description = "MCP server that lets coding agents call remote A2A agents"
+version = "0.3.0"
+description = "Agent Bridge connects coding agents to remote A2A and local ACP agents through one MCP server."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "TonPC64" }]
-keywords = ["mcp", "a2a", "agent2agent", "model-context-protocol", "agents"]
+keywords = ["mcp", "a2a", "acp", "agent2agent", "model-context-protocol", "agents"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3",
@@ -23,6 +23,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/TonPC64/mcp-a2a-bridge"
+Demo = "https://tonpc64.github.io/mcp-a2a-bridge/"
 Repository = "https://github.com/TonPC64/mcp-a2a-bridge"
 Issues = "https://github.com/TonPC64/mcp-a2a-bridge/issues"
 

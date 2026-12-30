@@ -15,7 +15,9 @@ from a2a.client import A2ACardResolver
 from a2a.types import AgentCard
 
 from mcp_a2a_bridge import acp_client, client
-from mcp_a2a_bridge.config import AgentEntry, Registry, load_registry, save_agent
+from mcp_a2a_bridge.config import (
+    MAX_INSTRUCTIONS_CHARS, AgentEntry, Registry, load_registry, read_instructions, save_agent,
+)
 from mcp_a2a_bridge.snapshots import SnapshotSubscribers
 
 CARD_FETCH_TIMEOUT_S = 30.0
@@ -70,16 +72,13 @@ def resolved_agent_summary(item: ResolvedAgent) -> dict:
     return summary
 
 
-MAX_INSTRUCTIONS_CHARS = 20_000
-
-
 def _read_instructions(path: str | None) -> dict | None:
     if not path:
         return None
     file = Path(path).expanduser()
     try:
-        text = file.read_text(errors="replace")
-    except OSError as exc:
+        text = read_instructions(file)
+    except (OSError, UnicodeError) as exc:
         return {"path": str(file), "error": str(exc)}
     return {"path": str(file), "text": text[:MAX_INSTRUCTIONS_CHARS], "truncated": len(text) > MAX_INSTRUCTIONS_CHARS}
 

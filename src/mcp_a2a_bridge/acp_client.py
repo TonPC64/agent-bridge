@@ -12,11 +12,11 @@ from contextlib import suppress
 from importlib.util import find_spec
 from pathlib import Path
 
-from a2a.types import AgentCard
+from a2a.types import AgentCard, AgentSkill
 
 from mcp_a2a_bridge.activity_store import SQLiteActivityStore
 from mcp_a2a_bridge.client import A2AResult
-from mcp_a2a_bridge.config import AgentEntry
+from mcp_a2a_bridge.config import MAX_INSTRUCTIONS_CHARS, AgentEntry, read_instructions
 from mcp_a2a_bridge.usage import token_usage
 
 COMMANDS = {
@@ -50,12 +50,16 @@ def local_card(entry: AgentEntry) -> AgentCard:
     _command(entry)
     return AgentCard(
         name=entry.name,
-        description=(
+        description=entry.description or (
             "Custom local ACP agent" if entry.url == "acp://custom"
             else f"Local {COMMANDS[entry.url][0]} coding agent via ACP"
         ),
         version="1",
         capabilities={"streaming": True},
+        skills=[
+            AgentSkill(id=role, name=role, description=entry.description or role, tags=[role])
+            for role in dict.fromkeys(entry.capabilities)
+        ],
         default_input_modes=["text/plain"],
         default_output_modes=["text/plain"],
     )
@@ -63,6 +67,18 @@ def local_card(entry: AgentEntry) -> AgentCard:
 
 IDLE_SECONDS = 600
 MAX_SESSIONS = 8
+
+
+def _first_prompt(entry: AgentEntry, message: str) -> str:
+    if not entry.instructions_file:
+        return message
+    try:
+        role = read_instructions(Path(entry.instructions_file).expanduser())
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f'Cannot read ACP instructions_file for "{entry.name}"') from exc
+    if not role.strip() or len(role) > MAX_INSTRUCTIONS_CHARS:
+        raise ValueError(f'ACP instructions_file must contain 1 to {MAX_INSTRUCTIONS_CHARS} characters')
+    return f"Role instructions:\n{role.strip()}\n\nTask:\n{message}"
 
 
 class Session:
@@ -305,6 +321,7 @@ class AcpTasks:
                     raise ValueError("Unknown or busy ACP context")
                 session.start(message)
             else:
+                message = _first_prompt(entry, message)
                 session = Session(entry, on_update)
                 while len(self.sessions) >= MAX_SESSIONS:
                     idle = next((s for s in self.sessions.values() if s.idle), None)

@@ -1,50 +1,32 @@
-# mcp-a2a-bridge
+# <img src="https://raw.githubusercontent.com/TonPC64/mcp-a2a-bridge/main/dashboard/public/favicon.svg" width="40" height="40" alt=""> Agent Bridge
+
+**Connect AI agents across MCP, A2A and ACP.**
 
 [![PyPI version](https://img.shields.io/pypi/v/a2a-mcp-bridge.svg?label=PyPI)](https://pypi.org/project/a2a-mcp-bridge/)
 
-An MCP server that lets coding agents — GitHub Copilot CLI, Claude Code, Codex,
-and Hermes — call remote [A2A](https://a2a-protocol.org) agents and local
-[ACP](https://agentclientprotocol.com) agents. An optional dashboard shows
-agent status and task activity.
+Agent Bridge lets GitHub Copilot CLI, Claude Code, Codex and Hermes delegate
+tasks to remote [A2A](https://a2a-protocol.org) agents and local
+[ACP](https://agentclientprotocol.com) agents through one MCP server.
+Give a local agent a [custom role](#give-an-acp-agent-a-role), route a task
+by capability and follow its progress in the optional dashboard.
 
-Repository: https://github.com/TonPC64/mcp-a2a-bridge
+[Install](#install-from-pypi) · [Try the live demo](https://tonpc64.github.io/mcp-a2a-bridge/) · [GitHub](https://github.com/TonPC64/mcp-a2a-bridge) · [MIT License](https://github.com/TonPC64/mcp-a2a-bridge/blob/main/LICENSE)
 
-Licensed under the [MIT License](LICENSE).
+## Dashboard preview
 
-For coding-agent instructions, start with [`AGENTS.md`](AGENTS.md), then
-use [`skills/setup/SKILL.md`](skills/setup/SKILL.md) for installation,
-[`skills/a2a-delegate/SKILL.md`](skills/a2a-delegate/SKILL.md) for delegating tasks to other A2A agents, or
-[`skills/contribute/SKILL.md`](skills/contribute/SKILL.md) for changes and PRs.
+Open an agent card to inspect its skills and instructions, or select a task
+to see its status and recent activity. The [demo](https://tonpc64.github.io/mcp-a2a-bridge/)
+uses mock data. Toggling an agent only changes the page in your browser.
 
-## Dashboard UI showcase
+![Agent Bridge dashboard showing connected agents and task activity](https://github.com/TonPC64/mcp-a2a-bridge/releases/download/v0.3.0/dashboard-desktop.png)
 
-The optional dashboard uses a futuristic Liquid Glass interface with compact
-agent cards, live task activity, two-column task summaries, status indicators,
-and responsive layouts. This screenshot uses the opt-in frontend mock data mode
-so it is safe to reproduce without connecting to real agents or exposing logs.
-
-![A2A Bridge Dashboard desktop showcase](docs/assets/dashboard-desktop.png)
-
-To run the same mock UI locally:
-
-```bash
-cd /absolute/path/to/mcp-a2a-bridge/dashboard
-npm ci
-npm run dev:mock -- --host 127.0.0.1
-```
-
-The mock mode is for UI development, screenshots and the public demo only; normal
-builds use the live dashboard API and SSE.
-
-**Live demo:** https://tonpc64.github.io/mcp-a2a-bridge/ (mock data, no agents needed; the Active toggle works locally in the page). It is rebuilt from `main` by `.github/workflows/pages.yml`. To build it yourself: `VITE_BASE=/mcp-a2a-bridge/ npm --prefix dashboard run build:demo`.
-
-## Getting started
+[Mobile preview](https://github.com/TonPC64/mcp-a2a-bridge/releases/download/v0.3.0/dashboard-mobile.png) · [Run the demo locally](#frontend-mock-data)
 
 ## Choose your setup
 
 Both profiles need Python 3.11 or later and [`uv`](https://docs.astral.sh/uv/).
-The optional dashboard frontend requires Node.js 24.15 or later; CI uses the
-latest Node.js 24 release.
+Building the dashboard from source also requires Node.js 24.15 or later
+in the 24.x series. The PyPI package includes the built dashboard.
 
 ### Install from PyPI
 
@@ -159,6 +141,7 @@ in the same `agents` object.
     "reviewer": {
       "url": "acp://claude",
       "cwd": "~/projects/example",
+      "description": "Reviews changes for regressions and missing tests.",
       "project": "example",
       "capabilities": ["review"],
       "usd_per_million": {"input": 3, "output": 15}
@@ -174,6 +157,26 @@ first message starts `copilot --acp`, `agy acp --disable-telemetry`,
 stdio. The CLI runs with your account's access to files and services. Only
 use trusted MCP clients and workspaces. The bridge rejects ACP entries in
 automatically discovered project files and through `a2a_add_agent`.
+
+#### Give an ACP agent a role
+
+Set `description` for the agent card. Each `capabilities` entry appears as
+a skill and opts the agent into routing for that capability and project.
+To give the reviewer above a prompt, create a trusted UTF-8 file such as
+`~/.config/a2a-bridge/roles/reviewer.md` and add
+`"instructions_file": "~/.config/a2a-bridge/roles/reviewer.md"` to its entry.
+For example, the file could contain “Review the diff for regressions. Cite
+the affected file and line for each finding.”
+
+**ACP sends this file to the CLI and potentially its model provider.** Check
+existing ACP entries before upgrading. The dashboard and agent list also
+display the file, so keep secrets out of it. Use an absolute path or `~/`.
+Missing, empty, invalid UTF-8 or oversized files (over 20,000 characters)
+block new sessions. The bridge prepends the role to the first user message
+of each session. Start a new session to pick up edits. A prompt cannot
+enforce tool permissions. HTTP agents keep their display-only behavior.
+
+#### Use an ACP session
 
 * Call `a2a_send_message` with an agent name and message. Omit `provider`.
   Pass the returned `context_id` for a follow-up after completion. Each turn
@@ -378,12 +381,13 @@ mode. It includes representative agents and task activity for screenshots:
 ```bash
 cd /absolute/path/to/mcp-a2a-bridge/dashboard
 npm ci
-npm run dev:mock -- --host 0.0.0.0
+npm run dev:mock -- --host 127.0.0.1
 ```
 
-Open the Vite URL on the same network. `VITE_USE_MOCK_DATA=true` is only used
-by the frontend build/dev server; normal `npm run dev` and production builds
-continue to use the live dashboard API and SSE.
+Open the local URL printed by Vite. Normal builds use the live dashboard API
+and SSE. The [Pages workflow](.github/workflows/pages.yml) rebuilds the demo
+when dashboard changes land on `main`. To reproduce the hosted build from
+the repository root, run `VITE_BASE=/mcp-a2a-bridge/ npm --prefix dashboard run build:demo`.
 
 Enable reporting for every bridge process whose activity should appear in the
 dashboard. Add this environment variable to the MCP server configuration (or
@@ -469,6 +473,10 @@ Hermes. It checks `A2A_BRIDGE_HERMES_AUDIT`, then
 `$HERMES_HOME/a2a_audit.jsonl`, then `~/.hermes/a2a_audit.jsonl`.
 
 ## Development and tests
+
+For coding-agent instructions, start with [`AGENTS.md`](AGENTS.md).
+The project includes guides for [setup](skills/setup/SKILL.md),
+[delegating tasks](skills/a2a-delegate/SKILL.md) and [contributing](skills/contribute/SKILL.md).
 
 Run the Python test suite from the repository root:
 

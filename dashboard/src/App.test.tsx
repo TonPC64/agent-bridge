@@ -44,7 +44,8 @@ describe("App", () => {
       );
     });
 
-    expect(screen.getByText("A2A Bridge Dashboard")).toBeInTheDocument();
+    expect(screen.getByText("Agent Bridge")).toBeInTheDocument();
+    expect(screen.getByRole("presentation", { name: "" })).toHaveAttribute("src", "/favicon.svg");
     expect(screen.getAllByText("planner", { ignore: "option" })).toHaveLength(2);
     expect(screen.getByText("done")).toBeInTheDocument();
   });

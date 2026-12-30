@@ -14,6 +14,20 @@ describe("AgentList", () => {
     expect(screen.getByRole("article", { name: "remote" })).not.toHaveTextContent("ACP");
   });
 
+  it("shows the ACP role, skills and instructions together", () => {
+    render(<AgentList agents={[{
+      name: "reviewer", configured_url: "acp://agy", protocol: "acp", reachable: true,
+      description: "Local reviewer",
+      skills: [{ id: "review", name: "review", description: "Local reviewer", tags: [], examples: [] }],
+      instructions: { path: "~/roles/reviewer.md", text: "Review changes only." },
+    }]} />);
+    fireEvent.click(screen.getByRole("article", { name: "reviewer" }));
+    const dialog = screen.getByRole("dialog", { name: "reviewer details" });
+    expect(dialog).toHaveTextContent("Local reviewer");
+    expect(screen.getByRole("region", { name: "reviewer skills" })).toHaveTextContent("review");
+    expect(dialog).toHaveTextContent("Review changes only.");
+  });
+
   it("shows a message when there are no agents", () => {
     render(<AgentList agents={[]} />);
     expect(screen.getByText("No agents configured yet.")).toBeInTheDocument();

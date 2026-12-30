@@ -44,7 +44,10 @@ export default function App() {
       <header className="dashboard-header">
         <div>
           <p className="eyebrow">Live operations</p>
-          <h1>A2A Bridge Dashboard</h1>
+          <div className="dashboard-title">
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="56" height="56" />
+            <h1>Agent Bridge</h1>
+          </div>
           <p className="lede">A clear view of your connected agents and the work moving between them.</p>
         </div>
         <p className={`live-indicator${reconnecting ? " reconnecting" : ""}`}><span aria-hidden="true" />{reconnecting ? "Reconnecting" : useMockData ? "Mock data" : "Live updates"}</p>

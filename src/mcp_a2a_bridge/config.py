@@ -11,10 +11,18 @@ from pathlib import Path
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "a2a-bridge" / "agents.json"
 LOCAL_CONFIG_NAME = ".a2a-agents.json"
 ENV_VAR = "A2A_BRIDGE_CONFIG"
+MAX_INSTRUCTIONS_CHARS = 20_000
 
 
 class ConfigError(Exception):
     """The registry file exists but cannot be used."""
+
+
+def read_instructions(path: Path) -> str:
+    if not path.is_file():
+        raise OSError("Expected a regular instructions file")
+    with path.open(encoding="utf-8") as source:
+        return source.read(MAX_INSTRUCTIONS_CHARS + 1)
 
 
 @dataclass(frozen=True)
@@ -22,7 +30,7 @@ class AgentEntry:
     name: str
     url: str
     headers: dict[str, str] = field(default_factory=dict)
-    instructions_file: str | None = None  # AGENTS.md / prompt file shown on the dashboard
+    instructions_file: str | None = None
     enabled: bool = True  # False = listed on the dashboard but never contacted or used
     provider: str | None = None  # Optional provider label for grouping on the dashboard
     cwd: str | None = None
@@ -30,6 +38,7 @@ class AgentEntry:
     capabilities: tuple[str, ...] = ()
     usd_per_million: dict[str, float] | None = None
     command: tuple[str, ...] = field(default=(), repr=False)
+    description: str | None = None
 
     @property
     def is_acp(self) -> bool:
@@ -101,6 +110,7 @@ def load_registry(path: Path) -> Registry:
         ):
             raise ConfigError(f'Agent "{name}" requires nonnegative input and output USD rates')
         cwd = None
+        description = None
         if roles or url.startswith("acp://"):
             override = os.environ.get(ENV_VAR)
             if path != DEFAULT_CONFIG_PATH and not (override and Path(override).expanduser() == path):
@@ -109,6 +119,15 @@ def load_registry(path: Path) -> Registry:
             cwd = spec.get("cwd")
             if not isinstance(cwd, str) or not Path(cwd).expanduser().is_absolute() or headers:
                 raise ConfigError(f'ACP agent "{name}" requires an absolute cwd and no headers')
+            description = spec.get("description")
+            if description is not None and (not isinstance(description, str) or not description.strip()):
+                raise ConfigError(f'ACP agent "{name}" requires a nonempty description string')
+            instructions = spec.get("instructions_file")
+            if instructions is not None and (
+                not isinstance(instructions, str) or "\0" in instructions
+                or not (instructions.startswith("~/") or Path(instructions).is_absolute())
+            ):
+                raise ConfigError(f'ACP agent "{name}" requires an absolute instructions_file path')
 
         command = ()
         if url.rstrip("/") == "acp://custom":
@@ -138,6 +157,7 @@ def load_registry(path: Path) -> Registry:
             capabilities=tuple(roles),
             usd_per_million=rates,
             command=command,
+            description=description,
         )
 
     return Registry(path=path, agents=agents)

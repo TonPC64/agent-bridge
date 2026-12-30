@@ -154,14 +154,17 @@ def test_dashboard_token_protects_html_api_static_and_sse(tmp_path):
     dist.mkdir()
     (dist / "index.html").write_text("<html>dashboard</html>")
     (dist / "app.js").write_text("console.log('dashboard')")
+    (dist / "favicon.svg").write_text("<svg/>")
     client = TestClient(
         build_dashboard_app(fake_registry(), ActivityLog(), dist_dir=dist, bearer_token="test-token")
     )
 
     assert client.get("/").status_code == 200
-    assert "A2A Bridge Dashboard" in client.get("/").text
+    assert "Agent Bridge" in client.get("/").text
     assert client.get("/app.js").status_code == 200
-    assert "A2A Bridge Dashboard" in client.get("/app.js").text
+    assert "Agent Bridge" in client.get("/app.js").text
+    assert client.get("/favicon.svg", follow_redirects=False).status_code == 303
+    assert '<img src="data:image/svg+xml;base64,PHN2Zy8+"' in client.get("/login").text
     assert client.get("/api/tasks").status_code == 401
     assert client.get("/api/tasks/events").status_code == 401
 
@@ -171,6 +174,7 @@ def test_dashboard_token_protects_html_api_static_and_sse(tmp_path):
 
     assert client.get("/").text == "<html>dashboard</html>"
     assert client.get("/app.js").text == "console.log('dashboard')"
+    assert client.get("/favicon.svg").text == "<svg/>"
     assert client.get("/api/tasks").status_code == 200
 
 

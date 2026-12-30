@@ -1,8 +1,8 @@
 # Run a local ACP agent
 
 Both examples use the Python ACP SDK over stdin and stdout. They run offline
-without an API key or model. Use the current repository checkout for custom
-commands. The 0.2.0 release supports only the four built-in adapters.
+without an API key or model. Custom commands require Agent Bridge 0.3.0
+or later.
 
 - [Echo](echo_agent.py) returns your text unchanged.
 - [Coding](coding_agent.py) shows a plan and requests permission to read

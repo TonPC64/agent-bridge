@@ -119,6 +119,54 @@ def test_reject_implicit_project_acp_and_relative_cwd(tmp_path, monkeypatch):
         load_registry(path)
 
 
+@pytest.mark.parametrize("key,value", [("description", 42), ("description", " "), ("instructions_file", "role.md")])
+def test_invalid_acp_role_config(tmp_path, monkeypatch, key, value):
+    path = tmp_path / "agents.json"
+    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    spec = {"url": "acp://agy", "cwd": str(tmp_path), key: value}
+    path.write_text(json.dumps({"agents": {"local": spec}}))
+    with pytest.raises(ConfigError, match=key):
+        load_registry(path)
+
+
+async def test_acp_role_card_and_first_prompt(bridge, tmp_path):
+    call, _, registry = bridge
+    role = tmp_path / "reviewer.md"
+    role.write_text("Review changes only.\n")
+    data = json.loads(registry.config_path.read_text())
+    data["agents"]["local"].update(
+        description="Local reviewer", capabilities=["review", "tests"], instructions_file=str(role)
+    )
+    registry.config_path.write_text(json.dumps(data))
+    registry.refresh_from_disk()
+    local = (await call("list_agents"))["agents"][0]
+    assert local["description"] == "Local reviewer"
+    assert [s["name"] for s in local["skills"]] == ["review", "tests"]
+    assert local["instructions"]["text"] == role.read_text()
+    assert not (tmp_path / "methods").exists()
+
+    first = await call("route_message", capability="review", message="Check the diff")
+    assert first["text"] == "Hello Role instructions:\nReview changes only.\n\nTask:\nCheck the diff"
+    role.write_text("Review tests only.")
+    follow = await call(message="again", context_id=first["context_id"])
+    assert follow["text"] == "Hello again"
+    assert "Review tests only." in (await call(message="Check tests"))["text"]
+
+
+async def test_invalid_acp_role_does_not_start_agent(bridge, tmp_path):
+    call, _, registry = bridge
+    role = tmp_path / "missing.md"
+    data = json.loads(registry.config_path.read_text())
+    data["agents"]["local"]["instructions_file"] = str(role)
+    registry.config_path.write_text(json.dumps(data))
+    for content in (None, b"  ", b"\xff", b"x" * 20_001):
+        if content is not None:
+            role.write_bytes(content)
+        with pytest.raises(Exception, match="instructions_file"):
+            await call(message="Check tests")
+    assert not (tmp_path / "methods").exists()
+
+
 async def test_stream_usage_and_follow_up(bridge, monkeypatch, tmp_path):
     call, activity, _ = bridge
     previews = []
