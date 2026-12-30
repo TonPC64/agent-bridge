@@ -180,8 +180,8 @@ class ActivityLog:
                             f"{self._store_retry_cooldown:g}s: {exc}",
                             file=sys.stderr,
                         )
-            snapshot = self._snapshot_locked()
-            self._subscribers.publish(snapshot)
+            if self._subscribers.count:
+                self._subscribers.publish(self._snapshot_locked())
             return entry
 
     async def list(self) -> list[TaskActivity]:
@@ -198,8 +198,8 @@ class ActivityLog:
         """
         with self._lock:
             self._entries = OrderedDict((entry.id, entry) for entry in reversed(entries))
-            snapshot = self._snapshot_locked()
-            self._subscribers.publish(snapshot)
+            if self._subscribers.count:
+                self._subscribers.publish(self._snapshot_locked())
 
     def subscribe(self) -> Queue[dict[str, Any]]:
         return self._subscribers.subscribe()

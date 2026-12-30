@@ -105,11 +105,16 @@ class Session:
         self.request_id = uuid.uuid4().hex
         self.idle = False
         self.message = message
-        self.reply = ""
+        self._reply_chunks: list[str] = []
         self.last_preview = 0.0
         self.result = A2AResult("working", "Starting turn…", uuid.uuid4().hex, self.context_id, False)
         self.ready.clear()
         self.pending.set()
+
+    def _reply_text(self) -> str:
+        if len(self._reply_chunks) > 1:
+            self._reply_chunks = ["".join(self._reply_chunks)]
+        return self._reply_chunks[0] if self._reply_chunks else ""
 
     async def publish(self, state: str, text: str, event: str | None = None) -> None:
         if self.result.state != state or state == "input_required":
@@ -127,12 +132,12 @@ class Session:
             return
         kind = update.session_update
         if kind == "agent_message_chunk" and update.content.type == "text":
-            self.reply += update.content.text
+            self._reply_chunks.append(update.content.text)
             now = time.monotonic()
             if now - self.last_preview < 0.25:
                 return
             self.last_preview = now
-            text = self.reply
+            text = self._reply_text()
         elif kind in {"tool_call", "tool_call_update"}:
             text = f"{update.title or 'Tool'} ({update.status or 'pending'})"
         elif kind == "plan":
@@ -206,10 +211,10 @@ class Session:
                     reason = response.stop_reason
                     if reason != "end_turn":
                         state = {"cancelled": "canceled", "refusal": "rejected"}.get(reason, "failed")
-                        await self.publish(state, f"{reason}\n{self.reply}".strip())
+                        await self.publish(state, f"{reason}\n{self._reply_text()}".strip())
                         return
                     self.idle = True
-                    await self.publish("completed", self.reply)
+                    await self.publish("completed", self._reply_text())
                     try:
                         async with asyncio.timeout(IDLE_SECONDS):
                             await self.pending.wait()
@@ -341,8 +346,12 @@ class AcpTasks:
                 session.runner.add_done_callback(lambda _: self.sessions.pop(session.context_id, None))
             result = session.result
             if len(self.history) >= 100:
-                oldest = next(key for key, (_, r) in self.history.items() if r.done and r.state != "input_required")
-                del self.history[oldest]
+                oldest = next(
+                    (key for key, (_, r) in self.history.items() if r.done and r.state != "input_required"),
+                    None,
+                )
+                if oldest is not None:
+                    del self.history[oldest]
             self.history[result.task_id] = (entry.name, result)
             await on_update(result)
         try:

@@ -439,3 +439,27 @@ async def test_timeline_is_bounded_and_coalesces_replies_without_inventing_cost(
     assert len(details["timeline"]) == 32
     assert details["timeline"][-2]["text"] == "39"
     assert details["timeline"][-1]["text"] == "x" * 240
+
+
+async def test_snapshot_not_built_without_subscribers(monkeypatch):
+    log = ActivityLog()
+    calls = 0
+    original = log._snapshot_locked
+
+    def spy():
+        nonlocal calls
+        calls += 1
+        return original()
+
+    monkeypatch.setattr(log, "_snapshot_locked", spy)
+    await log.record(task_id="t1", agent="a", kind="send_message", state="working", text="one")
+    await log.replace_all(await log.list())
+    assert calls == 0
+
+    sub = log.subscribe()
+    try:
+        await log.record(task_id="t2", agent="a", kind="send_message", state="working", text="two")
+        assert calls == 1
+        assert len(sub.get(timeout=1)["tasks"]) == 2
+    finally:
+        log.unsubscribe(sub)
