@@ -2,7 +2,7 @@
 
 **Connect AI agents across MCP, A2A and ACP.**
 
-[![PyPI version](https://img.shields.io/pypi/v/agent-bridge.svg?label=PyPI)](https://pypi.org/project/agent-bridge/)
+[![PyPI version](https://img.shields.io/pypi/v/agent-bridge-mcp.svg?label=PyPI)](https://pypi.org/project/agent-bridge-mcp/)
 
 Agent Bridge lets GitHub Copilot CLI, Claude Code, Codex and Hermes delegate
 tasks to remote [A2A](https://a2a-protocol.org) agents and local
@@ -30,9 +30,10 @@ in the 24.x series. The PyPI package includes the built dashboard.
 
 ### Install from PyPI
 
-Use `agent-bridge` for new installs. Existing `a2a-mcp-bridge` installations
-keep working. To switch, remove the old package from the target environment
-before installing `agent-bridge` with the same extras. Both packages provide
+Use `agent-bridge-mcp` for new installs. The previous package,
+[`a2a-mcp-bridge`](https://pypi.org/project/a2a-mcp-bridge/), is deprecated.
+Existing installations keep working. To switch, remove the old package from the target environment
+before installing `agent-bridge-mcp` with the same extras. Both packages provide
 the same Python module and command paths.
 
 The new package includes `agent-bridge` and `agent-bridge-dashboard` and
@@ -40,15 +41,15 @@ keeps the `a2a-mcp-bridge` and `mcp-a2a-bridge` commands and their
 `-dashboard` variants for existing configurations.
 
 ```bash
-uvx agent-bridge
-uv tool install agent-bridge
-claude mcp add a2a -- uvx agent-bridge
+uvx --from agent-bridge-mcp agent-bridge
+uv tool install agent-bridge-mcp
+claude mcp add a2a -- uvx --from agent-bridge-mcp agent-bridge
 ```
 
 The dashboard needs the extra:
 
 ```bash
-uvx --from 'agent-bridge[dashboard]' agent-bridge-dashboard
+uvx --from 'agent-bridge-mcp[dashboard]' agent-bridge-dashboard
 ```
 
 ### MCP only

@@ -58,7 +58,7 @@
   <a href="#health">Health checks</a>
   <a href="#usage">Usage and cost</a>
   <a href="https://github.com/TonPC64/agent-bridge">GitHub ↗</a>
-  <a href="https://pypi.org/project/agent-bridge/">PyPI ↗</a>
+  <a href="https://pypi.org/project/agent-bridge-mcp/">PyPI ↗</a>
 </nav>
 <article>
   <small>Operator guide</small>
@@ -66,19 +66,19 @@
   <p>Use one MCP server to reach remote A2A services and local ACP coding tools. Start with a single agent, send a prompt and follow the task in your dashboard.</p>
   <section id="install">
     <h2>Installation</h2>
-    <p>Install Python 3.11 or newer and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. For remote agents alone, set your MCP client's command to <code>uvx</code> with the argument <code>agent-bridge</code>.</p>
+    <p>Install Python 3.11 or newer and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. For remote agents alone, set your MCP client's command to <code>uvx</code> with the arguments <code>--from agent-bridge-mcp agent-bridge</code>.</p>
     <p>For the full dashboard, run the commands below in Bash or Zsh. At the hidden prompt, enter a strong, unique token from your password manager.</p>
     <figure><figcaption>Dashboard · shell</figcaption><pre><code>export A2A_BRIDGE_CONFIG="$HOME/.config/a2a-bridge/agents.json"
 read -rs A2A_BRIDGE_DASHBOARD_TOKEN
 export A2A_BRIDGE_DASHBOARD_TOKEN
-uvx --from 'agent-bridge[dashboard,acp]' agent-bridge-dashboard</code></pre></figure>
+uvx --from 'agent-bridge-mcp[dashboard,acp]' agent-bridge-dashboard</code></pre></figure>
     <p>Open <a href="http://127.0.0.1:9100/">127.0.0.1:9100</a> and sign in with that token. Keep the service on loopback. Anyone with the token can change the registry, run local tools and review permissions. Never expose it directly to the internet.</p>
     <p>To include tasks from your MCP client, give the client the same registry path and enable activity logging. This example shows the command and environment for a stdio client.</p>
     <figure><figcaption>MCP client · JSON</figcaption><pre><code>{
   "mcpServers": {
     "agent-bridge": {
       "command": "uvx",
-      "args": ["--from", "agent-bridge[acp]", "agent-bridge"],
+      "args": ["--from", "agent-bridge-mcp[acp]", "agent-bridge"],
       "env": {
         "A2A_BRIDGE_CONFIG": "~/.config/a2a-bridge/agents.json",
         "A2A_BRIDGE_DASHBOARD": "1"

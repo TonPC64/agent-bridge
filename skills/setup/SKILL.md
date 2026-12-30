@@ -23,7 +23,7 @@ Use this workflow when installing or starting this project. Choose MCP-only unle
 
 ## Procedure
 
-1. Install from PyPI (`uvx agent-bridge` or `uv tool install agent-bridge`; dashboard: `uvx --from 'agent-bridge[dashboard]' agent-bridge-dashboard`), or clone the GitHub repository and enter it.
+1. Install from PyPI (`uvx --from agent-bridge-mcp agent-bridge` or `uv tool install agent-bridge-mcp`; dashboard: `uvx --from 'agent-bridge-mcp[dashboard]' agent-bridge-dashboard`), or clone the GitHub repository and enter it.
 2. Create the environment and choose one profile:
    - MCP-only: `uv venv --python 3.11` then `uv pip install -e .`.
    - MCP + dashboard: `uv venv --python 3.11` then `uv pip install -e ".[dashboard]"`.

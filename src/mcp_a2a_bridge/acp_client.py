@@ -32,7 +32,7 @@ def _command(entry: AgentEntry) -> tuple[str, ...]:
     if not command:
         raise ValueError(f"Expected one of {[*COMMANDS, 'acp://custom']}")
     if find_spec("acp") is None:
-        raise RuntimeError("Install agent-bridge[acp] to use local agents")
+        raise RuntimeError("Install agent-bridge-mcp[acp] to use local agents")
     if not entry.cwd or not Path(entry.cwd).expanduser().is_dir():
         raise ValueError("ACP working directory is missing")
     name, *args = command
