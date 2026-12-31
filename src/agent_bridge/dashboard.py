@@ -195,7 +195,7 @@ def build_dashboard_app(
 
     @app.get("/api/acp/sessions/history")
     def session_history():
-        return {"history": store.list_sessions() if bearer_token and store else []}
+        return maybe_redact({"history": store.list_sessions() if bearer_token and store else []})
 
     @app.post("/api/acp/sessions/{request_id}")
     async def decide(request_id: str, request: Request):

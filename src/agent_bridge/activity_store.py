@@ -191,15 +191,19 @@ class SQLiteActivityStore:
 
     def list_sessions(self, limit: int = 50) -> list[dict]:
         with self._connect() as db:
+            previous_factory = db.row_factory
             db.row_factory = sqlite3.Row
-            return [
-                dict(row)
-                for row in db.execute(
-                    "SELECT context_id, agent, cwd, last_state, last_task_id, summary, updated_at, live "
-                    "FROM acp_sessions ORDER BY updated_at DESC LIMIT ?",
-                    (limit,),
-                )
-            ]
+            try:
+                return [
+                    dict(row)
+                    for row in db.execute(
+                        "SELECT context_id, agent, cwd, last_state, last_task_id, summary, updated_at, live "
+                        "FROM acp_sessions ORDER BY updated_at DESC LIMIT ?",
+                        (limit,),
+                    )
+                ]
+            finally:
+                db.row_factory = previous_factory
 
     def _evict(self, connection: sqlite3.Connection) -> None:
         connection.execute(
