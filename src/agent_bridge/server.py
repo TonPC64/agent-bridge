@@ -383,6 +383,12 @@ async def run_legacy_stdio(server: MCPServer) -> None:
 
 
 def main() -> None:
+    from agent_bridge.cli import dispatch_cli
+
+    exit_code = dispatch_cli(sys.argv[1:])
+    if exit_code is not None:
+        raise SystemExit(exit_code)
+
     try:
         registry = AgentRegistry(load_registry(resolve_config_path()))
     except ConfigError as exc:
