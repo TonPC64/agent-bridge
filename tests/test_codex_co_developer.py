@@ -29,7 +29,7 @@ def test_codex_bin_resolves_even_with_a_minimal_path():
     """Reproduces the launchd bug: a minimal PATH must still find codex.
 
     codex-co-developer is often started by launchd (see
-    scripts/com.codex-co-developer.plist), whose PATH is a bare
+    launchd/com.codex-co-developer.plist), whose PATH is a bare
     "/usr/bin:/bin:/usr/sbin:/sbin" that excludes Homebrew's bin directory
     where `codex` actually lives. Without a fixed-directory fallback,
     shutil.which("codex") returns None under that PATH and the subprocess

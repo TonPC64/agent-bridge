@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Usage: scripts/install-launchagent.sh scripts/com.claude-planner.plist
+# Usage: scripts/install-launchagent.sh launchd/com.claude-planner.plist
 # Fill __HOME__ and __REPO__ before installing and restarting the job.
 set -euo pipefail
 src="${1:?usage: $0 <plist>}"
