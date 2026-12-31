@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -36,6 +37,9 @@ class SQLiteActivityStore:
     def __init__(self, path: Path, maxsize: int = 500) -> None:
         self._path = Path(path).expanduser()
         self._maxsize = maxsize
+        self._local = threading.local()
+        self._conn_lock = threading.Lock()
+        self._connections: list[sqlite3.Connection] = []
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.execute("PRAGMA journal_mode=WAL")
@@ -90,14 +94,31 @@ class SQLiteActivityStore:
             connection.commit()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self._path)
-        # busy_timeout is a per-connection setting (unlike journal_mode=WAL,
-        # which persists in the DB file once set) and Python's sqlite3
-        # default is ~5s, which would stall the caller for a full 5s before
-        # raising under write contention -- now that a failure is survivable
-        # (see ActivityLog.record()), fail fast instead.
-        connection.execute("PRAGMA busy_timeout=1000")
+        connection = getattr(self._local, "connection", None)
+        if connection is None:
+            connection = sqlite3.connect(self._path)
+            # busy_timeout is a per-connection setting (unlike journal_mode=WAL,
+            # which persists in the DB file once set) and Python's sqlite3
+            # default is ~5s, which would stall the caller for a full 5s before
+            # raising under write contention -- now that a failure is survivable
+            # (see ActivityLog.record()), fail fast instead.
+            connection.execute("PRAGMA busy_timeout=1000")
+            self._local.connection = connection
+            with self._conn_lock:
+                self._connections.append(connection)
         return connection
+
+    def close(self) -> None:
+        """Close all thread-local SQLite connections opened by this store."""
+        with self._conn_lock:
+            connections, self._connections = self._connections, []
+        for connection in connections:
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
+        if hasattr(self._local, "connection"):
+            delattr(self._local, "connection")
 
     def heartbeat(self, context_id, request_id, agent, task_id, state, title) -> None:
         # A new request ID invalidates every button from the previous state.

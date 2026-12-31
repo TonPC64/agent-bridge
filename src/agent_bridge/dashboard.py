@@ -286,25 +286,43 @@ def build_dashboard_app(
     async def task_snapshot() -> dict:
         return maybe_redact({"tasks": [entry.to_dict() for entry in await activity.list()]})
 
-    def stream(event: str, subscribe, unsubscribe, initial_snapshot):
+    def stream(event: str, owner, initial_snapshot):
         async def events():
-            subscriber = subscribe()
+            subscribe_async = getattr(owner, "subscribe_async", None)
+            if subscribe_async is not None:
+                subscriber, ready = subscribe_async(asyncio.get_running_loop())
+            else:
+                subscriber, ready = owner.subscribe(), None
             try:
                 yield encode_sse(event, await initial_snapshot())
                 while True:
-                    yield encode_sse(event, maybe_redact(await _wait_for_next(subscriber)))
+                    if ready is None:
+                        yield encode_sse(event, maybe_redact(await _wait_for_next(subscriber)))
+                        continue
+                    while True:
+                        try:
+                            snapshot = subscriber.get_nowait()
+                            break
+                        except queue.Empty:
+                            ready.clear()
+                            try:
+                                snapshot = subscriber.get_nowait()
+                                break
+                            except queue.Empty:
+                                await ready.wait()
+                    yield encode_sse(event, maybe_redact(snapshot))
             finally:
-                unsubscribe(subscriber)
+                owner.unsubscribe(subscriber)
 
         return StreamingResponse(events(), media_type="text/event-stream")
 
     @app.get("/api/agents/events")
     async def stream_agents(request: Request) -> StreamingResponse:
-        return stream("agents", registry.subscribe, registry.unsubscribe, agent_snapshot)
+        return stream("agents", registry, agent_snapshot)
 
     @app.get("/api/tasks/events")
     async def stream_tasks(request: Request) -> StreamingResponse:
-        return stream("tasks", activity.subscribe, activity.unsubscribe, task_snapshot)
+        return stream("tasks", activity, task_snapshot)
 
     if dist_dir.is_dir():
         app.mount("/", StaticFiles(directory=dist_dir, html=True), name="dashboard")
