@@ -364,6 +364,32 @@ uv run agent-bridge-dashboard
 It listens only on `127.0.0.1:9100` by default. Open
 `http://127.0.0.1:9100` on the same machine.
 
+### Run the dashboard with Docker
+
+The container image uses a multi-stage **Alpine** build (`node:24-alpine` for the
+dashboard bundle, `python:3.12-alpine` non-root runtime) and publishes multi-arch
+images (`linux/amd64`, `linux/arm64`) to GitHub Container Registry on `main` and
+`v*` releases as `ghcr.io/tonpc64/agent-bridge:latest`.
+
+```bash
+export A2A_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)"
+docker compose up -d
+```
+
+Or run the published image directly:
+
+```bash
+docker run --rm -p 127.0.0.1:9100:9100 \
+  -e A2A_BRIDGE_DASHBOARD_HOST=0.0.0.0 \
+  -e A2A_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)" \
+  -v "$HOME/.config/a2a-bridge:/var/lib/agent-bridge/.config/a2a-bridge" \
+  ghcr.io/tonpc64/agent-bridge:latest
+```
+
+Keep the host port bound to `127.0.0.1` and place a TLS reverse proxy with
+network controls in front of it for remote access. Never expose the dashboard
+directly to the public internet.
+
 ### Token usage per task
 
 Each task shows the latest token count reported by its agent. Open **view details**

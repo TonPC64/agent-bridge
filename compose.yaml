@@ -1,0 +1,17 @@
+services:
+  dashboard:
+    image: ghcr.io/tonpc64/agent-bridge:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      # Bind only to loopback on the host. Put a TLS reverse proxy in front for remote access.
+      - "127.0.0.1:9100:9100"
+    environment:
+      # Container must listen on 0.0.0.0 for Docker port forwarding to reach it;
+      # the host port mapping above keeps exposure strictly on 127.0.0.1.
+      A2A_BRIDGE_DASHBOARD_HOST: "0.0.0.0"
+      A2A_BRIDGE_DASHBOARD_PORT: "9100"
+      # Set a strong token (e.g. `openssl rand -hex 32`) in your shell or .env file.
+      A2A_BRIDGE_DASHBOARD_TOKEN: "${A2A_BRIDGE_DASHBOARD_TOKEN:-}"
+    volumes:
+      - "${HOME}/.config/a2a-bridge:/var/lib/agent-bridge/.config/a2a-bridge"
