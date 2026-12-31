@@ -103,3 +103,14 @@ async def test_dashboard_redacts_tasks_and_instructions_when_enabled(tmp_path):
     body = resp.json()["tasks"][0]["text"]
     assert api_key not in body
     assert "[REDACTED_API_KEY]" in body
+
+    from agent_bridge.activity_store import SQLiteActivityStore
+
+    store = SQLiteActivityStore(tmp_path / "controls.sqlite3")
+    store.heartbeat("ctx-1", "req-1", "remote", "t1", "input_required", f"cat {api_key}")
+    auth_app = build_dashboard_app(registry, activity, dist_dir=tmp_path / "missing", bearer_token="tok", store=store, redact=True)
+    auth_client = TestClient(auth_app)
+    s_resp = auth_client.get("/api/acp/sessions", headers={"Authorization": "Bearer tok"})
+    assert s_resp.status_code == 200
+    assert api_key not in s_resp.json()["sessions"][0]["title"]
+    assert "[REDACTED_API_KEY]" in s_resp.json()["sessions"][0]["title"]

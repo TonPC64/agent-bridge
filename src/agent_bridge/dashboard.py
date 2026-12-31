@@ -191,7 +191,7 @@ def build_dashboard_app(
 
     @app.get("/api/acp/sessions")
     def sessions():
-        return {"sessions": store.controls() if bearer_token and store else []}
+        return maybe_redact({"sessions": store.controls() if bearer_token and store else []})
 
     @app.post("/api/acp/sessions/{request_id}")
     async def decide(request_id: str, request: Request):
