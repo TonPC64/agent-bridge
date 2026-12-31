@@ -462,7 +462,35 @@ def main() -> None:
         raise SystemExit(1) from exc
 
     activity = build_activity_log()
-    anyio.run(run_legacy_stdio, build_server(registry, activity))
+    server = build_server(registry, activity)
+
+    from agent_bridge.http_transport import (
+        DEFAULT_MCP_HTTP_HOST,
+        DEFAULT_MCP_HTTP_PATH,
+        DEFAULT_MCP_HTTP_PORT,
+        resolve_transport,
+        run_http_server,
+    )
+
+    try:
+        transport = resolve_transport(os.environ)
+    except ValueError as exc:
+        print(f"agent-bridge: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+
+    if transport == "http":
+        host = os.environ.get("AGENT_BRIDGE_MCP_HOST", DEFAULT_MCP_HTTP_HOST).strip() or DEFAULT_MCP_HTTP_HOST
+        port = int(os.environ.get("AGENT_BRIDGE_MCP_PORT", DEFAULT_MCP_HTTP_PORT))
+        path = os.environ.get("AGENT_BRIDGE_MCP_PATH", DEFAULT_MCP_HTTP_PATH).strip() or DEFAULT_MCP_HTTP_PATH
+        bearer_token = os.environ.get("AGENT_BRIDGE_MCP_TOKEN", "").strip() or None
+        try:
+            run_http_server(server, host=host, port=port, path=path, bearer_token=bearer_token)
+        except ValueError as exc:
+            print(f"agent-bridge: {exc}", file=sys.stderr)
+            raise SystemExit(1) from exc
+        return
+
+    anyio.run(run_legacy_stdio, server)
 
 
 if __name__ == "__main__":
