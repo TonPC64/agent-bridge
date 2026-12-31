@@ -373,7 +373,7 @@ to GitHub Container Registry on `main` and `v*` releases with `zstd` layer
 compression as `ghcr.io/tonpc64/agent-bridge:latest`.
 
 ```bash
-export A2A_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)"
+export AGENT_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)"
 docker compose up -d
 ```
 
@@ -383,15 +383,15 @@ using the same config directory and env vars:
 ```bash
 # Dashboard
 docker run --rm -p 127.0.0.1:9100:9100 \
-  -e A2A_BRIDGE_DASHBOARD_HOST=0.0.0.0 \
-  -e A2A_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)" \
-  -v "$HOME/.config/a2a-bridge:/var/lib/agent-bridge/.config/a2a-bridge" \
+  -e AGENT_BRIDGE_DASHBOARD_HOST=0.0.0.0 \
+  -e AGENT_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)" \
+  -v "$HOME/.config/agent-bridge:/var/lib/agent-bridge/.config/agent-bridge" \
   ghcr.io/tonpc64/agent-bridge:latest
 
-# MCP stdio server (same image, switch via A2A_BRIDGE_MODE=mcp)
+# MCP stdio server (same image, switch via AGENT_BRIDGE_MODE=mcp)
 docker run --rm -i \
-  -e A2A_BRIDGE_MODE=mcp \
-  -v "$HOME/.config/a2a-bridge:/var/lib/agent-bridge/.config/a2a-bridge" \
+  -e AGENT_BRIDGE_MODE=mcp \
+  -v "$HOME/.config/agent-bridge:/var/lib/agent-bridge/.config/agent-bridge" \
   ghcr.io/tonpc64/agent-bridge:latest
 ```
 

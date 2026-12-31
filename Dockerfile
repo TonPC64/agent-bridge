@@ -34,9 +34,9 @@ ENV PATH="/opt/venv/bin:$PATH" \
     HOME="/var/lib/agent-bridge" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    A2A_BRIDGE_MODE="dashboard" \
-    A2A_BRIDGE_DASHBOARD_HOST="127.0.0.1" \
-    A2A_BRIDGE_DASHBOARD_PORT="9100"
+    AGENT_BRIDGE_MODE="dashboard" \
+    AGENT_BRIDGE_DASHBOARD_HOST="127.0.0.1" \
+    AGENT_BRIDGE_DASHBOARD_PORT="9100"
 
 RUN apk add --no-cache python3 \
  && rm -rf /usr/lib/python*/ensurepip \
@@ -50,7 +50,7 @@ RUN apk add --no-cache python3 \
  && find /usr/lib/python* -type f -name '*.pyc' -delete \
  && addgroup -S app \
  && adduser -S -G app -h /var/lib/agent-bridge -s /sbin/nologin app \
- && mkdir -p /var/lib/agent-bridge/.config/a2a-bridge \
+ && mkdir -p /var/lib/agent-bridge/.config/agent-bridge \
  && chown -R app:app /var/lib/agent-bridge
 
 COPY --from=python-build /opt/venv /opt/venv
@@ -61,6 +61,6 @@ WORKDIR /var/lib/agent-bridge
 EXPOSE 9100
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD sh -c 'if [ "${A2A_BRIDGE_MODE:-dashboard}" = "mcp" ]; then exit 0; fi; python3 -c "import os, urllib.request; host = os.environ.get(\"A2A_BRIDGE_DASHBOARD_HOST\", \"127.0.0.1\"); host = \"127.0.0.1\" if host == \"0.0.0.0\" else host; port = os.environ.get(\"A2A_BRIDGE_DASHBOARD_PORT\", \"9100\"); urllib.request.urlopen(f\"http://{host}:{port}/login\" if os.environ.get(\"A2A_BRIDGE_DASHBOARD_TOKEN\") else f\"http://{host}:{port}/api/agents\", timeout=3)"' || exit 1
+  CMD sh -c 'if [ "${AGENT_BRIDGE_MODE:-dashboard}" = "mcp" ]; then exit 0; fi; python3 -c "import os, urllib.request; host = os.environ.get(\"AGENT_BRIDGE_DASHBOARD_HOST\", \"127.0.0.1\"); host = \"127.0.0.1\" if host == \"0.0.0.0\" else host; port = os.environ.get(\"AGENT_BRIDGE_DASHBOARD_PORT\", \"9100\"); urllib.request.urlopen(f\"http://{host}:{port}/login\" if os.environ.get(\"AGENT_BRIDGE_DASHBOARD_TOKEN\") else f\"http://{host}:{port}/api/agents\", timeout=3)"' || exit 1
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
