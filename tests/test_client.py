@@ -360,3 +360,25 @@ async def test_pooled_http_client_reuses_and_closes_cleanly():
         pass
     assert c3 is not c1
     await close_http_pools()
+
+
+async def test_consume_stream_throttles_working_updates_and_flushes_terminal():
+    chunks = [status_chunk("t-throttle", TaskState.TASK_STATE_WORKING, f"chunk-{i}") for i in range(5)]
+    chunks.append(status_chunk("t-throttle", TaskState.TASK_STATE_COMPLETED, "final-answer"))
+    updates = []
+
+    async def on_update(res):
+        updates.append((res.state, res.text))
+
+    result = await consume_stream(
+        as_stream(chunks),
+        task_id="t-throttle",
+        context_id=None,
+        on_update=on_update,
+        min_update_interval_s=10.0,
+    )
+    assert result.state == "completed"
+    assert result.text == "final-answer"
+    assert len(updates) == 2
+    assert updates[0][0] == "working"
+    assert updates[1] == ("completed", "final-answer")

@@ -273,6 +273,7 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
         if timeout_s <= 0 or poll_interval_s <= 0:
             raise ValueError("timeout_s and poll_interval_s must be positive")
         deadline = asyncio.get_running_loop().time() + timeout_s
+        delay = min(0.25, poll_interval_s)
         while True:
             result = await a2a_get_task(agent, task_id)
             if result.get("done") or result.get("state") in {"input_required", "auth_required"}:
@@ -280,7 +281,8 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
             remaining = deadline - asyncio.get_running_loop().time()
             if remaining <= 0:
                 return result
-            await asyncio.sleep(min(poll_interval_s, remaining))
+            await asyncio.sleep(min(delay, remaining))
+            delay = min(delay * 2, poll_interval_s)
 
     @server.tool()
     async def a2a_broadcast(
@@ -298,10 +300,20 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
         if not message or not message.strip():
             raise ValueError("Provide a nonempty message")
         group_id = uuid.uuid4().hex
+        raw_cap = os.environ.get("AGENT_BRIDGE_MAX_CONCURRENCY", "").strip()
+        try:
+            max_concurrency = int(raw_cap) if raw_cap else 0
+        except ValueError:
+            max_concurrency = 0
+        semaphore = asyncio.Semaphore(max_concurrency) if max_concurrency > 0 else None
 
         async def dispatch(name: str) -> dict:
             try:
-                result = await a2a_send_message(name, message, timeout_s=timeout_s)
+                if semaphore is not None:
+                    async with semaphore:
+                        result = await a2a_send_message(name, message, timeout_s=timeout_s)
+                else:
+                    result = await a2a_send_message(name, message, timeout_s=timeout_s)
             except Exception as exc:  # noqa: BLE001 - isolate partial fan-out failures
                 return {"agent": name, "state": "failed", "done": True, "error": str(exc)}
             if result.get("task_id"):
