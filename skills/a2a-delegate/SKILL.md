@@ -1,7 +1,7 @@
 ---
 name: a2a-delegate
 description: Auto-select between built-in subagents and agent-bridge (local ACP or remote A2A) delegation, then discover connected agents and run tasks through the agent-bridge MCP server.
-version: 0.2.0
+version: 0.3.0
 author: TonPC64
 license: MIT
 platforms: [linux, macos, windows]
@@ -32,24 +32,37 @@ Evaluate the task before dispatching. Default to **built-in subagents** for smal
 ### Choosing the right bridge tool
 
 - **Specific agent known** (e.g., `codex_local`, `agy_local`, `llm_council`) → `a2a_send_message`
+- **Same prompt to 2–8 agents in parallel** (compare answers side-by-side on the dashboard) → `a2a_broadcast(agents, message, timeout_s=60)`
+- **Wait for a running task to finish or ask for input** → `a2a_wait_task(agent, task_id, timeout_s=60, poll_interval_s=1.0)`
 - **Capability/role known, agent flexible** (e.g., `review`, `planning`) → `a2a_route_message(capability, message, project?)`
 - **Sequential multi-agent handoff** (e.g., planner → implementer → reviewer) → `a2a_run_workflow(agents, message)`
-- **Continue an existing ACP conversation** → `a2a_manage_sessions()` then `a2a_send_message` with its `context_id`
+- **Continue or inspect an existing ACP conversation** → `a2a_manage_sessions()` then `a2a_send_message` with its `context_id`
 
 ### Fallback rule
 
 If `agent-bridge` is unavailable or `a2a_list_agents` returns no `enabled: true` and `reachable: true` agent matching the task, fall back to a built-in subagent (or execute directly) and note briefly why external delegation was skipped.
 
-## MCP Tools
+## MCP Tools (all 10)
 
 - `a2a_list_agents(refresh=false)` — List configured A2A and ACP agents, reachability, `enabled` status, descriptions, and skills. Set `refresh=true` to re-fetch cached agent cards.
 - `a2a_send_message(agent, message, task_id?, context_id?, timeout_s=60, provider?)` — Send a prompt to an agent or continue an existing task.
-- `a2a_route_message(capability, message, project?, timeout_s=60)` — Start a new task on a matching configured agent. Use its returned name for subsequent calls.
-- `a2a_manage_sessions(close_context_id?)` — List this bridge's ACP sessions or close one. Resume an idle session with `a2a_send_message` and its `context_id`.
-- `a2a_run_workflow(agents, message)` — Share the goal and previous reply with each trusted participant in order. If paused, resolve required input and call `a2a_run_workflow(workflow_id=...)` to continue.
-- `a2a_get_task(agent, task_id)` — Poll an in-progress task after `a2a_send_message` returns `done: false`.
+- `a2a_get_task(agent, task_id)` — Fetch the current state and output of a previously started A2A or ACP task.
+- `a2a_wait_task(agent, task_id, timeout_s=60, poll_interval_s=1.0)` — Block until a running A2A or ACP task finishes, requests input, or `timeout_s` elapses (uses adaptive backoff up to `poll_interval_s`).
 - `a2a_cancel_task(agent, task_id)` — Cancel a running task that is no longer needed.
-- `a2a_add_agent(name, url, headers?, persist=true)` — Register a new A2A agent by base URL (verifies its agent card first).
+- `a2a_route_message(capability, message, project?, timeout_s=60)` — Start a new task on a matching configured agent. Use its returned name for subsequent calls.
+- `a2a_broadcast(agents, message, timeout_s=60)` — Send the same prompt concurrently to **2–8 unique agents**. Partial failures are isolated per agent and all tasks share a `group_id` for side-by-side comparison on the dashboard. Optionally cap fan-out concurrency with `AGENT_BRIDGE_MAX_CONCURRENCY`.
+- `a2a_manage_sessions(close_context_id?)` — List this bridge's ACP sessions or close one. Resume an idle session with `a2a_send_message` and its `context_id`. Lightweight ACP session metadata persists in SQLite (`/api/acp/sessions/history`).
+- `a2a_run_workflow(agents?, message?, workflow_id?, timeout_s=60)` — Share the goal and previous reply with each trusted participant in order. If paused, resolve required input and call `a2a_run_workflow(workflow_id=...)` to continue.
+- `a2a_add_agent(name, url, headers?, persist=true)` — Register a new A2A agent by base URL (verifies its agent card first; supports `${ENV_VAR}` header interpolation in config).
+
+## Related CLI, Security & Dashboard Features
+
+- **CLI onboarding & diagnostics:** `agent-bridge doctor`, `agent-bridge init`, `agent-bridge --help`, `agent-bridge --version`.
+- **Dashboard observability:** Per-task `duration_ms`, `tool_calls`, `token_delta`, and `group_id` side-by-side view for `a2a_broadcast`. Set `AGENT_BRIDGE_DASHBOARD=1` on bridge processes whose activity should appear in the dashboard.
+- **Permission grants (ACP):** Dashboard supports `Allow once`, `Reject once`, session-scoped TTL read-only grants (`Allow read (10m)`), and `Revoke grants`.
+- **Security & redaction:** `${ENV_VAR}` header interpolation in `agents.json`, opt-in `AGENT_BRIDGE_REDACT=1` masking on dashboard REST/SSE outputs, and opt-in `AGENT_BRIDGE_DASHBOARD_LOCAL_ORIGINS` (loopback `localhost`/`*.localhost` only, token required, proxy headers rejected).
+- **Shared HTTP MCP transport:** Optional `AGENT_BRIDGE_TRANSPORT=http` (default `stdio`) on `127.0.0.1:9200/mcp`; non-loopback binds require `AGENT_BRIDGE_MCP_TOKEN`.
+- **Copilot A2A fast mode:** Optional `COPILOT_DISABLE_BUILTIN_MCPS=1` on `examples/run_copilot_main_dev.py` skips built-in GitHub MCP startup and tool schemas for lower latency and fewer input tokens.
 
 ## Procedure
 
@@ -68,7 +81,7 @@ If `agent-bridge` is unavailable or `a2a_list_agents` returns no `enabled: true`
 
 4. **Handle the response state.**
    - `completed` (`done: true`): Read the reply and verify the work.
-   - `working` or `submitted` (`done: false` with a `task_id`): Poll `a2a_get_task(agent, task_id)` until `done: true` (wait briefly between polls instead of tight-looping). Call `a2a_cancel_task(agent, task_id)` if the task is no longer needed.
+   - `working` or `submitted` (`done: false` with a `task_id`): Call `a2a_wait_task(agent, task_id)` (or poll `a2a_get_task(agent, task_id)` with reasonable spacing) until `done: true`. Call `a2a_cancel_task(agent, task_id)` if the task is no longer needed.
    - For ACP permission requests, show the requested action to the user. Follow dashboard instructions when present. Otherwise send `allow_once` only after explicit user approval or send `reject_once` with the same task ID. Never approve automatically.
    - For other `input_required` responses, answer the agent's follow-up question by calling `a2a_send_message` again with the **same `task_id`** (and `context_id` if returned).
    - `failed`, `rejected`, or `canceled`: Surface the error clearly; retry with refined scope or fall back to another suitable reachable agent.

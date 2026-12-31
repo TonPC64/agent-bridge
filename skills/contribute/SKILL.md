@@ -20,7 +20,7 @@ Use this workflow for any code, dependency, documentation, or dashboard change. 
 1. Read `AGENTS.md` and the relevant source/tests before editing.
 2. Check `git status --short --branch`, identify the base branch, and preserve unrelated work.
 3. Make the smallest change that satisfies the request. Do not add credentials, personal paths, generated screenshots, or unrelated dependencies.
-4. Add or update tests for behavior changes. Preserve public APIs, MCP tool contracts, and SSE event shapes.
+4. Add or update tests for behavior changes. Preserve public APIs, MCP tool contracts, and SSE event shapes. Whenever adding or changing an MCP tool, CLI command/flag, or `AGENT_BRIDGE_*` environment variable, update the matching `skills/*/SKILL.md` in the same PR.
 5. Run verification from the repository root:
    - `uv lock --check`
    - `.venv/bin/pytest -q` or `uv run pytest -q`
@@ -48,4 +48,4 @@ Use this workflow for any code, dependency, documentation, or dashboard change. 
 
 ## Verification
 
-A contribution is ready only when the relevant tests/build/checks pass, the diff contains no accidental files, the security checklist is satisfied, and the final GitHub state is independently verified.
+A contribution is ready only when the relevant tests/build/checks pass, affected `skills/*/SKILL.md` files match the shipped tools/flags/env vars, the diff contains no accidental files, the security checklist is satisfied, and the final GitHub state is independently verified.

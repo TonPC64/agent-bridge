@@ -51,3 +51,4 @@ local mock snapshots instead of the dashboard API/SSE; normal builds stay live.
 6. Do not claim a browser/CDP check, test, commit, push, or PR exists unless it actually ran.
 7. This is a public repo: never add private data (home-directory paths such as `/Users/<name>`, work or personal emails, hostnames, tokens, API keys, internal URLs). Use placeholders such as `__HOME__` in launchd plists (fill them in with `scripts/install-launchagent.sh`), `$HOME` in scripts, and `~` in docs. `tests/test_no_private_data.py` fails CI if tracked files contain such data.
 8. Commit with a GitHub noreply address, not a work email: `git config user.email <id>+<login>@users.noreply.github.com`.
+9. Keep skills in sync: whenever you add, rename, or change an MCP tool (`@server.tool()`), CLI subcommand/flag, or `AGENT_BRIDGE_*` environment variable, update the relevant `skills/*/SKILL.md` (especially `skills/a2a-delegate/SKILL.md` and `skills/setup/SKILL.md`) in the same PR.
