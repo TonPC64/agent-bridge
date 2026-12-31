@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 import uuid
@@ -257,6 +258,71 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
         target = await registry.route(capability, project, acp_available=acp.has_capacity())
         result = await a2a_send_message(target.name, message, timeout_s=timeout_s)
         return {"agent": target.name, **result}
+
+    @server.tool()
+    async def a2a_wait_task(
+        agent: str,
+        task_id: str,
+        timeout_s: int = 60,
+        poll_interval_s: float = 1.0,
+    ) -> dict:
+        """Poll a running A2A or ACP task until it finishes, requests input, or timeout_s elapses.
+
+        Use a2a_cancel_task to interrupt a still-running task.
+        """
+        if timeout_s <= 0 or poll_interval_s <= 0:
+            raise ValueError("timeout_s and poll_interval_s must be positive")
+        deadline = asyncio.get_running_loop().time() + timeout_s
+        while True:
+            result = await a2a_get_task(agent, task_id)
+            if result.get("done") or result.get("state") in {"input_required", "auth_required"}:
+                return result
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                return result
+            await asyncio.sleep(min(poll_interval_s, remaining))
+
+    @server.tool()
+    async def a2a_broadcast(
+        agents: list[str],
+        message: str,
+        timeout_s: int = 60,
+    ) -> dict:
+        """Send the same prompt concurrently to 2–8 agents and return aggregated results.
+
+        Partial failures are captured per agent so healthy replies are still returned.
+        All dispatched tasks share a group_id for side-by-side comparison on the dashboard.
+        """
+        if not agents or not 2 <= len(agents) <= 8 or len(set(agents)) != len(agents):
+            raise ValueError("Provide 2–8 unique agent names")
+        if not message or not message.strip():
+            raise ValueError("Provide a nonempty message")
+        group_id = uuid.uuid4().hex
+
+        async def dispatch(name: str) -> dict:
+            try:
+                result = await a2a_send_message(name, message, timeout_s=timeout_s)
+            except Exception as exc:  # noqa: BLE001 - isolate partial fan-out failures
+                return {"agent": name, "state": "failed", "done": True, "error": str(exc)}
+            if result.get("task_id"):
+                try:
+                    entry = registry.entry(name)
+                    await activity.record(
+                        task_id=result["task_id"],
+                        agent=name,
+                        source=CLIENT_NAME,
+                        kind="send_message",
+                        state=result["state"],
+                        text=result.get("text", ""),
+                        target=entry,
+                        group_id=group_id,
+                    )
+                except Exception:  # noqa: BLE001 - never discard a succeeded reply if config changed
+                    pass
+            return {"agent": name, **result}
+
+        results = await asyncio.gather(*(dispatch(name) for name in agents))
+        return {"group_id": group_id, "results": list(results)}
 
     @server.tool()
     async def a2a_manage_sessions(close_context_id: str | None = None) -> dict:

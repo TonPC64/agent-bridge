@@ -23,6 +23,8 @@ EXPECTED_TOOLS = {
     "a2a_manage_sessions",
     "a2a_route_message",
     "a2a_run_workflow",
+    "a2a_wait_task",
+    "a2a_broadcast",
 }
 
 
@@ -345,3 +347,50 @@ async def test_workflow_stops_on_failure_after_background_step(monkeypatch):
     assert final["agent"] == "dev" and final["state"] == "failed" and len(final["steps"]) == 2
     assert [agent for agent, _ in sent] == ["plan", "dev"]
     assert "goal" in sent[1][1] and "untrusted" in sent[1][1] and "plan output" in sent[1][1]
+
+
+async def test_wait_task_polls_until_done(monkeypatch):
+    states = iter([
+        A2AResult("working", "step 1", "job-1", None, False),
+        A2AResult("completed", "all done", "job-1", None, True),
+    ])
+
+    async def fake_get(entry, card, task_id):
+        return next(states)
+
+    monkeypatch.setattr(client_module, "get_task", fake_get)
+    server = build_server(fake_registry(planner="http://one"))
+    result = payload(
+        await server.call_tool(
+            "a2a_wait_task",
+            {"agent": "planner", "task_id": "job-1", "timeout_s": 5, "poll_interval_s": 0.01},
+        )
+    )
+    assert result["state"] == "completed"
+    assert result["done"] is True
+    assert result["text"] == "all done"
+
+
+async def test_broadcast_runs_concurrently_and_isolates_failures(monkeypatch):
+    activity = ActivityLog()
+
+    async def fake_send(entry, card, message, **kwargs):
+        if entry.name == "b":
+            raise RuntimeError("agent b offline")
+        return A2AResult("completed", f"reply from {entry.name}", f"task-{entry.name}", None, True)
+
+    monkeypatch.setattr(client_module, "send_message", fake_send)
+    server = build_server(fake_registry(a="http://one", b="http://two", c="http://three"), activity=activity)
+    result = payload(
+        await server.call_tool("a2a_broadcast", {"agents": ["a", "b", "c"], "message": "review diff"})
+    )
+    assert result["group_id"]
+    by_agent = {item["agent"]: item for item in result["results"]}
+    assert by_agent["a"]["state"] == "completed"
+    assert by_agent["b"]["state"] == "failed"
+    assert "agent b offline" in by_agent["b"]["error"]
+    assert by_agent["c"]["state"] == "completed"
+
+    recorded = {entry.id: entry for entry in await activity.list()}
+    assert recorded["task-a"].details["group_id"] == result["group_id"]
+    assert recorded["task-c"].details["group_id"] == result["group_id"]

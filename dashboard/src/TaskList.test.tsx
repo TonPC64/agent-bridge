@@ -267,4 +267,16 @@ describe("TaskList", () => {
     expect(dialog).toHaveTextContent("Duration");
     expect(dialog).toHaveTextContent("4.2 s");
   });
+
+  it("renders parallel fan-out tasks side-by-side when sharing a group_id", () => {
+    render(<TaskList tasks={[
+      { id: "t-a", agent: "agy_local", kind: "send_message", state: "completed", text: "Looks good", created_at: 1, updated_at: 2, details: { group_id: "group-12345678" } },
+      { id: "t-b", agent: "codex_local", kind: "send_message", state: "failed", text: "Timed out", created_at: 1, updated_at: 3, details: { group_id: "group-12345678" } },
+    ]} />);
+    const section = screen.getByRole("region", { name: "Parallel fan-out comparisons" });
+    expect(section).toHaveTextContent("agy_local");
+    expect(section).toHaveTextContent("codex_local");
+    expect(section).toHaveTextContent("Looks good");
+    expect(section).toHaveTextContent("Timed out");
+  });
 });
