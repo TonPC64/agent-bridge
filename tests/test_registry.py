@@ -180,3 +180,23 @@ def test_disabled_agent_is_not_fetched_or_usable(tmp_path):
     assert reg._summaries["a"]["enabled"] is False and "error" not in reg._summaries["a"]
     set_enabled(path, "a", True)
     assert reg.entry("a").enabled is True
+
+
+async def test_registry_card_deduplicates_concurrent_fetches():
+    import asyncio
+
+    calls = 0
+
+    async def slow_fetch(entry):
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)
+        return make_card(entry.name)
+
+    reg = AgentRegistry(
+        Registry(path=None, agents={"a": AgentEntry(name="a", url="http://127.0.0.1:9999")}),
+        fetch_card=slow_fetch,
+    )
+    c1, c2, c3 = await asyncio.gather(reg.card("a"), reg.card("a"), reg.card("a"))
+    assert calls == 1
+    assert c1 is c2 is c3

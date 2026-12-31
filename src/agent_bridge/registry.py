@@ -108,6 +108,7 @@ class AgentRegistry:
         self._fetch_card = fetch_card or fetch_card_over_http
         self._cards: dict[str, AgentCard] = {}
         self._health: dict[str, dict] = {}
+        self._inflight: dict[tuple[int, str], asyncio.Task[AgentCard]] = {}
         self._lock = threading.RLock()
         self._subscribers = SnapshotSubscribers()
         self._summaries: dict[str, dict] = {}
@@ -156,7 +157,22 @@ class AgentRegistry:
         if cached is not None:
             return cached
 
-        card = await self._fetch_one(entry)
+        key = (id(asyncio.get_running_loop()), name)
+        with self._lock:
+            task = self._inflight.get(key)
+            owner = task is None
+            if owner:
+                task = asyncio.create_task(self._fetch_one(entry))
+                self._inflight[key] = task
+
+        try:
+            card = await asyncio.shield(task)
+        finally:
+            if owner:
+                with self._lock:
+                    if self._inflight.get(key) is task:
+                        self._inflight.pop(key, None)
+
         with self._lock:
             if self._registry.agents.get(name) != entry:
                 raise AgentUnreachableError("Agent changed during lookup")

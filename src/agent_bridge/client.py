@@ -168,6 +168,7 @@ async def consume_stream(
     context_id: str | None,
     timeout_s: float = 60,
     on_update: Callable[[A2AResult], Awaitable[None]] | None = None,
+    min_update_interval_s: float = 0.25,
 ) -> A2AResult:
     """Accumulate a StreamResponse iterator into one flat result.
 
@@ -184,6 +185,10 @@ async def consume_stream(
     state: int | None = None
     timed_out = False
     usage = None
+    last_published_state: int | None = None
+    last_published_usage = None
+    last_published_at = 0.0
+    dirty_update = False
 
     def current_text() -> str:
         nonlocal cached_text, pieces_dirty
@@ -194,16 +199,29 @@ async def consume_stream(
             pieces_dirty = False
         return cached_text
 
-    async def publish() -> None:
+    async def publish(*, force: bool = False) -> None:
+        nonlocal last_published_state, last_published_usage, last_published_at, dirty_update
         if on_update is None or state is None:
             return
+        now = asyncio.get_running_loop().time()
+        state_changed = state != last_published_state
+        usage_changed = usage != last_published_usage
+        terminal = is_done(state)
+        if not force and not state_changed and not usage_changed and not terminal:
+            if min_update_interval_s > 0 and (now - last_published_at) < min_update_interval_s:
+                dirty_update = True
+                return
+        last_published_state = state
+        last_published_usage = usage
+        last_published_at = now
+        dirty_update = False
         await on_update(
             A2AResult(
                 state=state_name(state),
                 text=current_text(),
                 task_id=task_id,
                 context_id=context_id,
-                done=is_done(state),
+                done=terminal,
                 usage=usage,
             )
         )
@@ -273,6 +291,9 @@ async def consume_stream(
         aclose = getattr(chunks, "aclose", None)
         if aclose is not None:
             await aclose()
+
+    if dirty_update and not timed_out:
+        await publish(force=True)
 
     if timed_out:
         state = TaskState.TASK_STATE_WORKING
