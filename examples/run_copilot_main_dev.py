@@ -65,8 +65,11 @@ def split_cwd(text: str, default_cwd: str) -> tuple[str, str]:
     return text, default_cwd
 
 
-def build_argv(prompt: str, cwd: str, session_id: str) -> list[str]:
-    return [COPILOT_BIN, "-p", prompt, "--output-format", "json", "--allow-all-tools", "--no-color", "-C", cwd, "--session-id", session_id]
+def build_argv(prompt: str, cwd: str, session_id: str, *, disable_builtin_mcps: bool = False) -> list[str]:
+    argv = [COPILOT_BIN, "-p", prompt, "--output-format", "json", "--allow-all-tools", "--no-color", "-C", cwd, "--session-id", session_id]
+    if disable_builtin_mcps:
+        argv.append("--disable-builtin-mcps")
+    return argv
 
 
 def parse_line(line: str) -> dict | None:
@@ -133,8 +136,14 @@ def provider_environment(provider: str | None) -> dict[str, str]:
 async def run_copilot(prompt: str, cwd: str, session_id: str, timeout_s: float = 1800, provider: str | None = None) -> AsyncIterator[tuple[dict, CopilotResult]]:
     if not Path(cwd).is_dir():
         raise RunnerError(f"working directory does not exist: {cwd}")
+    disable_builtin_mcps = os.environ.get("COPILOT_DISABLE_BUILTIN_MCPS", "").strip().lower() in {"1", "true", "yes", "on"}
     try:
-        proc = await asyncio.create_subprocess_exec(*build_argv(prompt, cwd, session_id), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=provider_environment(provider))
+        proc = await asyncio.create_subprocess_exec(
+            *build_argv(prompt, cwd, session_id, disable_builtin_mcps=disable_builtin_mcps),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=provider_environment(provider),
+        )
     except FileNotFoundError as exc:
         raise RunnerError(f"{COPILOT_BIN} not found on PATH") from exc
     stderr_task = asyncio.create_task(proc.stderr.read()) if proc.stderr else None
