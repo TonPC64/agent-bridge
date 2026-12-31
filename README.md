@@ -419,6 +419,28 @@ Connect MCP hosts to `http://127.0.0.1:9200/mcp` with header
 `Authorization: Bearer <AGENT_BRIDGE_MCP_TOKEN>`. Place a TLS reverse proxy in
 front of the endpoint for remote access.
 
+### Standalone binaries (no Python required)
+
+Each `v*` GitHub Release attaches single-file PyInstaller executables for
+`agent-bridge` and `agent-bridge-dashboard` (built with both `acp` and
+`dashboard` extras bundled) plus SHA-256 checksums:
+
+- `linux-x64`, `linux-arm64`
+- `macos-arm64`
+- `windows-x64`
+
+Download the matching binary, mark it executable on macOS/Linux (`chmod +x`),
+and configure your MCP host with its absolute path:
+
+```bash
+claude mcp add a2a -- /absolute/path/to/agent-bridge-macos-arm64
+```
+
+Binaries are currently unsigned. On macOS Gatekeeper you may need to run
+`xattr -d com.apple.quarantine /path/to/agent-bridge-macos-arm64`; on Windows
+SmartScreen choose **More info → Run anyway** after verifying the SHA-256
+checksum.
+
 ### Token usage per task
 
 Each task shows the latest token count reported by its agent. Open **view details**
