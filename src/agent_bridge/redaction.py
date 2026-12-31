@@ -60,7 +60,7 @@ def redact_payload(value: Any) -> Any:
         return {
             key: (
                 redact_payload(item)
-                if key in {"text", "description", "title", "error", "instructions", "timeline", "tasks", "agents", "details"}
+                if key in {"text", "description", "title", "summary", "error", "instructions", "timeline", "tasks", "agents", "details"}
                 or isinstance(item, (dict, list))
                 else item
             )

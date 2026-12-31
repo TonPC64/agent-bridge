@@ -10,10 +10,23 @@ interface Session {
   pending: number;
 }
 
+interface PersistedSession {
+  context_id: string;
+  agent: string;
+  cwd: string;
+  last_state: string;
+  last_task_id: string | null;
+  summary: string;
+  updated_at: number;
+  live: number;
+}
+
 const endpoint = "/api/acp/sessions";
+const historyEndpoint = "/api/acp/sessions/history";
 
 export function SessionControls() {
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [history, setHistory] = useState<PersistedSession[]>([]);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
   const [sending, setSending] = useState("");
@@ -25,7 +38,13 @@ export function SessionControls() {
       try {
         const response = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error();
-        setSessions((await response.json()).sessions);
+        const data = await response.json();
+        setSessions(data.sessions ?? []);
+        const historyResp = await fetch(historyEndpoint, { signal: controller.signal, cache: "no-store" }).catch(() => null);
+        if (historyResp?.ok) {
+          const histData = await historyResp.json();
+          setHistory(Array.isArray(histData.history) ? histData.history : []);
+        }
         setOffline(false);
       } catch {
         if (!controller.signal.aborted) setOffline(true);
@@ -55,7 +74,10 @@ export function SessionControls() {
     }
   }
 
-  if (!sessions.length && !offline && !error) return null;
+  const liveIds = new Set(sessions.map((s) => s.context_id));
+  const recent = history.filter((item) => !item.live && !liveIds.has(item.context_id));
+
+  if (!sessions.length && !recent.length && !offline && !error) return null;
   return <section className="glass-panel" aria-label="ACP sessions">
     <div className="section-heading"><h2>ACP sessions</h2><span className="item-count">{sessions.length} open</span></div>
     {(offline || error) && <p className="error" role="alert">{offline ? "Session updates unavailable. Check your login." : error}</p>}
@@ -80,5 +102,15 @@ export function SessionControls() {
         </fieldset>
       </article>;
     })}
+    {recent.length > 0 && <details className="recent-sessions">
+      <summary>Recent persisted sessions ({recent.length})</summary>
+      {recent.slice(0, 10).map((item) => <article key={item.context_id} className="session-row" aria-label={`${item.agent} previous session`}>
+        <div>
+          <h3>{item.agent} <span className="badge badge-unknown">{item.last_state}</span></h3>
+          {item.summary && <p>{item.summary}</p>}
+          <small>Context <code>{item.context_id.slice(0, 12)}</code>{item.cwd ? ` · ${item.cwd}` : ""}</small>
+        </div>
+      </article>)}
+    </details>}
   </section>;
 }

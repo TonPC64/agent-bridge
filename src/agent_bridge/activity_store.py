@@ -63,6 +63,21 @@ class SQLiteActivityStore:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_activity_updated_at ON activity(updated_at DESC)"
             )
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS acp_sessions (
+                    context_id TEXT PRIMARY KEY,
+                    agent TEXT NOT NULL,
+                    cwd TEXT NOT NULL DEFAULT '',
+                    last_state TEXT NOT NULL,
+                    last_task_id TEXT,
+                    summary TEXT NOT NULL DEFAULT '',
+                    updated_at REAL NOT NULL,
+                    live INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_acp_sessions_updated_at ON acp_sessions(updated_at DESC)"
+            )
             connection.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in connection.execute("PRAGMA table_info(activity)")}
             for name in ("source", "destination"):
@@ -126,6 +141,69 @@ class SQLiteActivityStore:
     def drop_control(self, context_id: str) -> None:
         with self._connect() as db:
             db.execute("DELETE FROM acp_controls WHERE context_id=?", (context_id,))
+
+    def save_session(
+        self,
+        *,
+        context_id: str,
+        agent: str,
+        cwd: str,
+        last_state: str,
+        last_task_id: str | None,
+        summary: str = "",
+        live: bool = True,
+        maxsize: int = 100,
+    ) -> None:
+        """Persist lightweight session metadata (bounded summary, no raw prompts/secrets)."""
+        with self._connect() as db:
+            db.execute(
+                """
+                INSERT INTO acp_sessions(context_id, agent, cwd, last_state, last_task_id, summary, updated_at, live)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(context_id) DO UPDATE SET
+                    agent=excluded.agent,
+                    cwd=excluded.cwd,
+                    last_state=excluded.last_state,
+                    last_task_id=excluded.last_task_id,
+                    summary=CASE WHEN excluded.summary != '' THEN excluded.summary ELSE acp_sessions.summary END,
+                    updated_at=excluded.updated_at,
+                    live=excluded.live
+                """,
+                (context_id, agent, cwd, last_state, last_task_id, summary[:240], time.time(), int(live)),
+            )
+            db.execute(
+                """
+                DELETE FROM acp_sessions WHERE context_id IN (
+                    SELECT context_id FROM acp_sessions
+                    ORDER BY updated_at DESC
+                    LIMIT -1 OFFSET ?
+                )
+                """,
+                (maxsize,),
+            )
+
+    def mark_session_closed(self, context_id: str, last_state: str = "closed") -> None:
+        with self._connect() as db:
+            db.execute(
+                "UPDATE acp_sessions SET live=0, last_state=?, updated_at=? WHERE context_id=?",
+                (last_state, time.time(), context_id),
+            )
+
+    def list_sessions(self, limit: int = 50) -> list[dict]:
+        with self._connect() as db:
+            previous_factory = db.row_factory
+            db.row_factory = sqlite3.Row
+            try:
+                return [
+                    dict(row)
+                    for row in db.execute(
+                        "SELECT context_id, agent, cwd, last_state, last_task_id, summary, updated_at, live "
+                        "FROM acp_sessions ORDER BY updated_at DESC LIMIT ?",
+                        (limit,),
+                    )
+                ]
+            finally:
+                db.row_factory = previous_factory
 
     def _evict(self, connection: sqlite3.Connection) -> None:
         connection.execute(

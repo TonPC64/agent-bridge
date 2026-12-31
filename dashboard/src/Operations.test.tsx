@@ -38,8 +38,11 @@ it("updates the open timeline as steps arrive", () => {
 it.each([["Allow once", "allow_once"], ["Reject once", "reject_once"], ["Close session", "close"]])(
   "submits %s against a specific request and handles stale decisions", async (name, decision) => {
     const session = { request_id: "one", task_id: "task", state: "input_required", agent: "local", title: "Read docs" };
-    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ sessions: [session] }))
-      .mockResolvedValueOnce(new Response(null, { status: 409 }));
+    const fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return Promise.resolve(new Response(null, { status: 409 }));
+      if (url === "/api/acp/sessions/history") return Promise.resolve(Response.json({ history: [] }));
+      return Promise.resolve(Response.json({ sessions: [session] }));
+    });
     vi.stubGlobal("fetch", fetch);
     render(<SessionControls />);
     fireEvent.click(await screen.findByRole("button", { name }));
@@ -51,3 +54,22 @@ it.each([["Allow once", "allow_once"], ["Reject once", "reject_once"], ["Close s
     expect(screen.queryByRole("button", { name })).toBeNull();
   },
 );
+
+it("shows recent persisted sessions when no live session is open", async () => {
+  const history = [{
+    context_id: "ctx-abcdef123456",
+    agent: "codex_local",
+    cwd: "/tmp/repo",
+    last_state: "completed",
+    last_task_id: "task-1",
+    summary: "Reviewed patch",
+    updated_at: 100,
+    live: 0,
+  }];
+  vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string) =>
+    Promise.resolve(Response.json(url === "/api/acp/sessions/history" ? { history } : { sessions: [] }))
+  ));
+  render(<SessionControls />);
+  expect(await screen.findByText("Recent persisted sessions (1)")).toBeInTheDocument();
+  expect(screen.getByText("Reviewed patch")).toBeInTheDocument();
+});

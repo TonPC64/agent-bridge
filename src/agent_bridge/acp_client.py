@@ -267,10 +267,20 @@ class AcpTasks:
                 with suppress(sqlite3.Error):
                     if request_id != previous or time.monotonic() >= refresh:
                         result = session.result
+                        state = "idle" if session.idle else result.state
                         store.heartbeat(
                             session.context_id, request_id, session.entry.name, result.task_id,
-                            "idle" if session.idle else result.state,
+                            state,
                             session.permission_title if result.state == "input_required" else "",
+                        )
+                        store.save_session(
+                            context_id=session.context_id,
+                            agent=session.entry.name,
+                            cwd=session.cwd,
+                            last_state=state,
+                            last_task_id=result.task_id,
+                            summary=result.text[:240],
+                            live=True,
                         )
                         previous, refresh = request_id, time.monotonic() + 5
                     decision = store.decision(request_id)
@@ -286,6 +296,7 @@ class AcpTasks:
         finally:
             with suppress(sqlite3.Error):
                 store.drop_control(session.context_id)
+                store.mark_session_closed(session.context_id, session.result.state)
 
     def get(self, agent: str, task_id: str) -> A2AResult:
         item = self.history.get(task_id)
