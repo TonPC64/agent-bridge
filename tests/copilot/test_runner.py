@@ -58,6 +58,8 @@ def test_split_cwd_ignores_empty_path():
 
 def test_build_argv_is_non_interactive_and_scoped():
     argv = build_argv("do it", "/repo", "abc-123")
+    assert "--disable-builtin-mcps" not in argv
+    assert "--disable-builtin-mcps" in build_argv("do it", "/repo", "abc-123", disable_builtin_mcps=True)
     assert argv[:3] == ["copilot", "-p", "do it"] and "--allow-all-tools" in argv and argv[argv.index("-C") + 1] == "/repo"
 
 
