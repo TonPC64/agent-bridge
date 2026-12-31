@@ -30,3 +30,22 @@ def token_usage(raw: object) -> dict[str, int] | None:
         total = inputs + outputs
     counts = {"input_tokens": inputs, "output_tokens": outputs, "total_tokens": total}
     return {key: value for key, value in counts.items() if value is not None} or None
+
+
+def token_delta(
+    previous: Mapping[str, int] | None, current: Mapping[str, int] | None
+) -> dict[str, int] | None:
+    """Compute non-negative token deltas between two normalized usage snapshots."""
+    curr = token_usage(current)
+    if not curr:
+        return None
+    prev = token_usage(previous) or {}
+    deltas: dict[str, int] = {}
+    for key, value in curr.items():
+        if key in prev:
+            diff = value - prev[key]
+            if diff > 0:
+                deltas[key] = diff
+        elif value > 0:
+            deltas[key] = value
+    return deltas or None

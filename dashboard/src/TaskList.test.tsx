@@ -250,4 +250,21 @@ describe("TaskList", () => {
     expect(screen.getByText("Source participant").nextElementSibling).toHaveTextContent("planner");
     expect(screen.getByText("Destination participant").nextElementSibling).toHaveTextContent("planner");
   });
+
+  it("shows duration, tool calls, and token delta when available", () => {
+    render(<TaskList tasks={[{
+      id: "task-obs", agent: "codex", kind: "send_message", state: "completed",
+      text: "reviewed diff", created_at: 1, updated_at: 5,
+      details: { tool_calls: 3, duration_ms: 4200, token_delta: { total_tokens: 70 } },
+    }]} />);
+
+    expect(screen.getByText("3 tool calls · 4.2 s")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("View full task details for task-obs"));
+    const dialog = screen.getByRole("dialog", { name: "Task task-obs details" });
+    expect(dialog).toHaveTextContent("Last token delta");
+    expect(dialog).toHaveTextContent("+70");
+    expect(dialog).toHaveTextContent("Tool calls");
+    expect(dialog).toHaveTextContent("Duration");
+    expect(dialog).toHaveTextContent("4.2 s");
+  });
 });

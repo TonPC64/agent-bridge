@@ -14,6 +14,9 @@ export interface TaskActivity {
   details?: {
     project?: string;
     estimated_usd?: number;
+    duration_ms?: number;
+    tool_calls?: number;
+    token_delta?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
     timeline?: { at: number; event: string; text: string }[];
   };
   usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
@@ -46,10 +49,28 @@ export function formatCost(usd: number): string {
   return usd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
 }
 
-function tokenSummary(usage: TaskActivity["usage"]): string {
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const totalSeconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}m ${seconds}s`;
+}
+
+function tokenSummary(task: TaskActivity): string {
+  const { usage, details } = task;
   if (usage?.total_tokens != null) return `${usage.total_tokens.toLocaleString()} tokens`;
   if (usage?.input_tokens != null) return `${usage.input_tokens.toLocaleString()} input tokens`;
   if (usage?.output_tokens != null) return `${usage.output_tokens.toLocaleString()} output tokens`;
+  const parts: string[] = [];
+  if (details?.tool_calls != null && details.tool_calls > 0) {
+    parts.push(`${details.tool_calls} ${details.tool_calls === 1 ? "tool call" : "tool calls"}`);
+  }
+  if (details?.duration_ms != null && details.duration_ms > 0) {
+    parts.push(formatDuration(details.duration_ms));
+  }
+  if (parts.length > 0) return parts.join(" · ");
   return "Tokens not reported";
 }
 
@@ -80,6 +101,9 @@ function TaskDetail({ task }: { task: TaskActivity }) {
     <section className="task-detail-section" aria-label="Token usage"><dl className="task-detail-list">
       <div className="task-detail-wide"><dt>Total tokens</dt><dd>{task.usage?.total_tokens?.toLocaleString() ?? "Not reported"}</dd></div>
       {task.details?.estimated_usd != null && <div className="task-detail-wide"><dt>Estimated cost</dt><dd>{formatCost(task.details.estimated_usd)}</dd></div>}
+      {task.details?.token_delta?.total_tokens != null && <div><dt>Last token delta</dt><dd>+{task.details.token_delta.total_tokens.toLocaleString()}</dd></div>}
+      {task.details?.tool_calls != null && <div><dt>Tool calls</dt><dd>{task.details.tool_calls}</dd></div>}
+      {task.details?.duration_ms != null && <div><dt>Duration</dt><dd>{formatDuration(task.details.duration_ms)}</dd></div>}
       {task.usage && <>
         <div><dt>Input tokens</dt><dd>{task.usage.input_tokens?.toLocaleString() ?? "Not reported"}</dd></div>
         <div><dt>Output tokens</dt><dd>{task.usage.output_tokens?.toLocaleString() ?? "Not reported"}</dd></div>
@@ -153,7 +177,7 @@ export function TaskList({ tasks }: { tasks: TaskActivity[] }) {
             <td className="task-meta" data-label="Metadata">
               <div className="task-status">
                 <span className={`badge badge-${task.state}`}>{task.state}</span>
-                <span className={task.usage ? "task-tokens" : "task-tokens muted"}>{tokenSummary(task.usage)}</span>
+                <span className={task.usage || task.details?.tool_calls || task.details?.duration_ms ? "task-tokens" : "task-tokens muted"}>{tokenSummary(task)}</span>
               </div>
               <div className="task-route" aria-label={source === destination ? `Participant: ${source}` : `Route from ${source} to ${destination}`}>
                 <span className="participant-route">
