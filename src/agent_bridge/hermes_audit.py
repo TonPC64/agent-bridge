@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from mcp_a2a_bridge.activity import TEXT_PREVIEW_LIMIT
-from mcp_a2a_bridge.usage import token_usage
+from agent_bridge.activity import TEXT_PREVIEW_LIMIT
+from agent_bridge.usage import token_usage
 
 DEFAULT_HERMES_AUDIT_PATH = Path.home() / ".hermes" / "a2a_audit.jsonl"
 MAX_AUDIT_BYTES = 1_000_000
@@ -28,7 +28,7 @@ _KNOWN_TOKEN = re.compile(r"\b(?:sk|gh[pousr])-[A-Za-z0-9_-]{12,}\b|\bAKIA[A-Z0-
 
 def resolve_hermes_audit_path() -> Path:
     """Return the read-only Hermes audit location for this user profile."""
-    override = os.environ.get("A2A_BRIDGE_HERMES_AUDIT")
+    override = os.environ.get("AGENT_BRIDGE_HERMES_AUDIT")
     if override:
         return Path(override).expanduser()
     hermes_home = os.environ.get("HERMES_HOME")

@@ -1,4 +1,4 @@
-from mcp_a2a_bridge.ttl_task_store import TTLTaskStore
+from agent_bridge.ttl_task_store import TTLTaskStore
 from a2a.types.a2a_pb2 import Task
 
 

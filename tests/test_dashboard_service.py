@@ -1,16 +1,16 @@
 import asyncio
 import json
 
-from mcp_a2a_bridge.config import Registry
-import mcp_a2a_bridge.dashboard_service as dashboard_service
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
-from mcp_a2a_bridge.dashboard_service import (
+from agent_bridge.config import Registry
+import agent_bridge.dashboard_service as dashboard_service
+from agent_bridge.activity import ActivityLog
+from agent_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.dashboard_service import (
     DEFAULT_DASHBOARD_HOST,
     _run_poll_loop,
     build_poll_task,
 )
-from mcp_a2a_bridge.hermes_audit import (
+from agent_bridge.hermes_audit import (
     list_hermes_audit_entries,
     merge_task_activity,
     resolve_hermes_audit_path,
@@ -57,8 +57,8 @@ def test_dashboard_allows_tokenless_lan_bind(monkeypatch, tmp_path):
     async def poll_once():
         pass
 
-    monkeypatch.setenv("A2A_BRIDGE_DASHBOARD_HOST", "0.0.0.0")
-    monkeypatch.delenv("A2A_BRIDGE_DASHBOARD_TOKEN", raising=False)
+    monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD_HOST", "0.0.0.0")
+    monkeypatch.delenv("AGENT_BRIDGE_DASHBOARD_TOKEN", raising=False)
     monkeypatch.setattr(dashboard_service, "load_registry", lambda _: Registry(path=None, agents={}))
     monkeypatch.setattr(dashboard_service, "resolve_config_path", lambda: tmp_path / "agents.json")
     monkeypatch.setattr(dashboard_service, "resolve_activity_db_path", lambda: tmp_path / "activity.sqlite3")
@@ -166,11 +166,11 @@ def test_resolve_hermes_audit_path_prefers_override_then_hermes_home(monkeypatch
     override = tmp_path / "override.jsonl"
     home = tmp_path / "hermes-home"
 
-    monkeypatch.setenv("A2A_BRIDGE_HERMES_AUDIT", str(override))
+    monkeypatch.setenv("AGENT_BRIDGE_HERMES_AUDIT", str(override))
     monkeypatch.setenv("HERMES_HOME", str(home))
     assert resolve_hermes_audit_path() == override
 
-    monkeypatch.delenv("A2A_BRIDGE_HERMES_AUDIT")
+    monkeypatch.delenv("AGENT_BRIDGE_HERMES_AUDIT")
     assert resolve_hermes_audit_path() == home / "a2a_audit.jsonl"
 
     monkeypatch.delenv("HERMES_HOME")
@@ -339,8 +339,8 @@ async def test_poll_task_merges_real_temp_hermes_audit_into_api_output(tmp_path)
 
 async def test_poll_task_reloads_registry_when_agents_json_changes(tmp_path):
     from a2a.types import AgentCapabilities, AgentCard, AgentInterface
-    from mcp_a2a_bridge.config import AgentEntry, load_registry, save_agent
-    from mcp_a2a_bridge.registry import AgentRegistry
+    from agent_bridge.config import AgentEntry, load_registry, save_agent
+    from agent_bridge.registry import AgentRegistry
 
     config_path = tmp_path / "agents.json"
     config_path.write_text(json.dumps({"agents": {}}))

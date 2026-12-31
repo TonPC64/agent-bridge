@@ -17,7 +17,7 @@
     <string>/opt/homebrew/bin:__HOME__/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>TERM</key>
     <string>xterm-256color</string>
-    <key>A2A_BRIDGE_DASHBOARD</key><string>1</string><key>A2A_BRIDGE_DASHBOARD_PORT</key><string>9100</string><key>CI</key>
+    <key>AGENT_BRIDGE_DASHBOARD</key><string>1</string><key>AGENT_BRIDGE_DASHBOARD_PORT</key><string>9100</string><key>CI</key>
     <string>1</string>
     <key>NO_COLOR</key>
     <string>1</string>

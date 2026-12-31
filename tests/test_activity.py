@@ -3,8 +3,8 @@ import threading
 import sqlite3
 import time
 
-from mcp_a2a_bridge.activity import ActivityLog, TEXT_PREVIEW_LIMIT
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.activity import ActivityLog, TEXT_PREVIEW_LIMIT
+from agent_bridge.activity_store import SQLiteActivityStore
 
 
 async def test_record_without_task_id_generates_one():
@@ -424,7 +424,7 @@ async def test_record_does_not_relog_on_every_retry_while_the_store_stays_down(c
 
 
 async def test_timeline_is_bounded_and_coalesces_replies_without_inventing_cost(tmp_path):
-    from mcp_a2a_bridge.config import AgentEntry
+    from agent_bridge.config import AgentEntry
 
     store = SQLiteActivityStore(tmp_path / "history.db")
     log = ActivityLog(store=store)

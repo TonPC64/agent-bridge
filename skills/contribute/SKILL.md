@@ -37,7 +37,7 @@ Use this workflow for any code, dependency, documentation, or dashboard change. 
 - Tokenless non-loopback dashboard binds are documented as trusted-LAN-only.
 - Do not expose bearer tokens in logs, URLs, screenshots, README examples, or commits.
 - Use TLS and network access controls for LAN deployments.
-- Treat `.a2a-agents.json` and custom headers as secret-bearing configuration.
+- Treat `.agent-bridge.json` and custom headers as secret-bearing configuration.
 
 ## Pitfalls
 

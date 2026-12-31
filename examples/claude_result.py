@@ -2,7 +2,7 @@
 
 import json
 
-from mcp_a2a_bridge.usage import token_usage
+from agent_bridge.usage import token_usage
 
 
 def claude_reply(

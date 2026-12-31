@@ -32,7 +32,7 @@ jobs:
           test "${tag#v}" = "$version"
       - run: uv build
       - name: Check dashboard is packaged
-        run: python -m zipfile -l dist/*.whl | grep 'mcp_a2a_bridge/dashboard_dist/index.html'
+        run: python -m zipfile -l dist/*.whl | grep 'agent_bridge/dashboard_dist/index.html'
       - uses: actions/upload-artifact@v5
         with:
           name: dist

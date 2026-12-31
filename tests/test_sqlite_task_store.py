@@ -1,6 +1,6 @@
 from a2a.types.a2a_pb2 import Task
 
-from mcp_a2a_bridge.sqlite_task_store import SQLiteTaskStore
+from agent_bridge.sqlite_task_store import SQLiteTaskStore
 
 
 async def test_sqlite_task_store_survives_new_instance(tmp_path):

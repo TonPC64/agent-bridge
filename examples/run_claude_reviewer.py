@@ -20,9 +20,9 @@ from a2a.server.routes import (
     create_jsonrpc_routes,
 )
 from a2a.server.tasks import TaskUpdater
-from mcp_a2a_bridge.agent_gate import disabled_reason
-from mcp_a2a_bridge.sqlite_task_store import SQLiteTaskStore
-from mcp_a2a_bridge.activity_writer import ActivityWriter, build_activity_writer
+from agent_bridge.agent_gate import disabled_reason
+from agent_bridge.sqlite_task_store import SQLiteTaskStore
+from agent_bridge.activity_writer import ActivityWriter, build_activity_writer
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill, Part
 from fastapi import FastAPI
 

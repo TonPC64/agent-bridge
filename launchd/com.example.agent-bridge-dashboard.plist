@@ -3,10 +3,10 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.example.a2a-bridge-dashboard</string>
+  <string>com.example.agent-bridge-dashboard</string>
   <key>ProgramArguments</key>
   <array>
-    <string>__REPO__/.venv/bin/a2a-mcp-bridge-dashboard</string>
+    <string>__REPO__/.venv/bin/agent-bridge-dashboard</string>
   </array>
   <key>WorkingDirectory</key>
   <string>__REPO__</string>
@@ -14,13 +14,13 @@
   <dict>
     <key>HOME</key><string>__HOME__</string>
     <key>PATH</key><string>__REPO__/.venv/bin:__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-    <key>A2A_BRIDGE_DASHBOARD_HOST</key><string>127.0.0.1</string>
-    <key>A2A_BRIDGE_DASHBOARD_PORT</key><string>9100</string>
+    <key>AGENT_BRIDGE_DASHBOARD_HOST</key><string>127.0.0.1</string>
+    <key>AGENT_BRIDGE_DASHBOARD_PORT</key><string>9100</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>
-  <key>StandardOutPath</key><string>__HOME__/Library/Logs/a2a-bridge-dashboard.log</string>
-  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/a2a-bridge-dashboard.log</string>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/agent-bridge-dashboard.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/agent-bridge-dashboard.log</string>
 </dict>
 </plist>

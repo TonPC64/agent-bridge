@@ -9,7 +9,7 @@ Read it before changing code, then read the relevant skill:
 
 ## Project map
 
-- `src/mcp_a2a_bridge/` — core MCP bridge, A2A client, registry, activity store, optional dashboard backend.
+- `src/agent_bridge/` — core MCP bridge, A2A client, registry, activity store, optional dashboard backend.
 - `examples/copilot_a2a_agent/` — optional Copilot A2A server example.
 - `dashboard/` — optional React/Vite dashboard frontend.
 - `tests/` — Python tests, including integration coverage.
@@ -35,7 +35,7 @@ npm --prefix dashboard run build
 uv run agent-bridge-dashboard
 ```
 
-Set `A2A_BRIDGE_DASHBOARD=1` on bridge processes whose activity should appear in the dashboard. The dashboard defaults to `127.0.0.1:9100`. A non-loopback bind without a token is for trusted LANs only; use a strong `A2A_BRIDGE_DASHBOARD_TOKEN`, TLS, and network controls for protected access. Never expose the dashboard directly to the public internet.
+Set `AGENT_BRIDGE_DASHBOARD=1` on bridge processes whose activity should appear in the dashboard. The dashboard defaults to `127.0.0.1:9100`. A non-loopback bind without a token is for trusted LANs only; use a strong `AGENT_BRIDGE_DASHBOARD_TOKEN`, TLS, and network controls for protected access. Never expose the dashboard directly to the public internet.
 
 For frontend-only screenshots, run `npm --prefix dashboard ci` then
 `npm --prefix dashboard run dev:mock -- --host 0.0.0.0`. This opt-in mode uses

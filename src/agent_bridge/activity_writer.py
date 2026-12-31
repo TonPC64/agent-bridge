@@ -7,8 +7,8 @@ import sys
 import time
 from typing import Any
 
-from mcp_a2a_bridge.activity import TEXT_PREVIEW_LIMIT
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore, resolve_activity_db_path
+from agent_bridge.activity import TEXT_PREVIEW_LIMIT
+from agent_bridge.activity_store import SQLiteActivityStore, resolve_activity_db_path
 
 PEER_LIMIT = 256
 STORE_RETRY_COOLDOWN = 30.0
@@ -26,7 +26,7 @@ class ActivityWriter:
 
     def __init__(self, destination: str, store: SQLiteActivityStore) -> None:
         self.destination = _bounded(destination, "local-agent")
-        self.default_source = _bounded(os.environ.get("A2A_BRIDGE_ACTIVITY_SOURCE"), "remote")
+        self.default_source = _bounded(os.environ.get("AGENT_BRIDGE_ACTIVITY_SOURCE"), "remote")
         self._store = store
         self._paused_until = 0.0
         self._failure_reported = False
@@ -70,15 +70,15 @@ class ActivityWriter:
             self._paused_until = time.time() + STORE_RETRY_COOLDOWN
             if not self._failure_reported:
                 self._failure_reported = True
-                print(f"mcp-a2a-bridge: local activity write failed: {exc}", file=sys.stderr)
+                print(f"agent-bridge: local activity write failed: {exc}", file=sys.stderr)
 
 
 def build_activity_writer(destination: str) -> ActivityWriter | None:
     """Return a writer only when the existing dashboard opt-in is enabled."""
-    if os.environ.get("A2A_BRIDGE_DASHBOARD", "").strip().lower() not in {"1", "true", "yes", "on"}:
+    if os.environ.get("AGENT_BRIDGE_DASHBOARD", "").strip().lower() not in {"1", "true", "yes", "on"}:
         return None
     try:
         return ActivityWriter(destination, SQLiteActivityStore(resolve_activity_db_path()))
     except Exception as exc:
-        print(f"mcp-a2a-bridge: local activity disabled: {exc}", file=sys.stderr)
+        print(f"agent-bridge: local activity disabled: {exc}", file=sys.stderr)
         return None

@@ -4,15 +4,15 @@ import json
 import pytest
 from a2a.types import AgentCard
 
-from mcp_a2a_bridge import client as client_module
-from mcp_a2a_bridge import server as server_module
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.client import A2AResult
-from mcp_a2a_bridge.config import AgentEntry, Registry
-from mcp_a2a_bridge.registry import AgentRegistry
-from mcp_a2a_bridge.server import build_server
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
-from mcp_a2a_bridge.server import build_activity_log
+from agent_bridge import client as client_module
+from agent_bridge import server as server_module
+from agent_bridge.activity import ActivityLog
+from agent_bridge.client import A2AResult
+from agent_bridge.config import AgentEntry, Registry
+from agent_bridge.registry import AgentRegistry
+from agent_bridge.server import build_server
+from agent_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.server import build_activity_log
 
 EXPECTED_TOOLS = {
     "a2a_list_agents",
@@ -238,8 +238,8 @@ async def test_cancel_task_records_into_activity_log(monkeypatch):
 
 def test_build_activity_log_uses_sqlite_store_when_enabled(monkeypatch, tmp_path):
     db_path = tmp_path / "activity.sqlite3"
-    monkeypatch.setenv("A2A_BRIDGE_DASHBOARD", "1")
-    monkeypatch.setenv("A2A_BRIDGE_ACTIVITY_DB", str(db_path))
+    monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD", "1")
+    monkeypatch.setenv("AGENT_BRIDGE_ACTIVITY_DB", str(db_path))
 
     log = build_activity_log()
 
@@ -248,8 +248,8 @@ def test_build_activity_log_uses_sqlite_store_when_enabled(monkeypatch, tmp_path
 
 
 def test_build_activity_log_is_in_memory_when_disabled(monkeypatch, tmp_path):
-    monkeypatch.delenv("A2A_BRIDGE_DASHBOARD", raising=False)
-    monkeypatch.setenv("A2A_BRIDGE_ACTIVITY_DB", str(tmp_path / "should-not-be-created.sqlite3"))
+    monkeypatch.delenv("AGENT_BRIDGE_DASHBOARD", raising=False)
+    monkeypatch.setenv("AGENT_BRIDGE_ACTIVITY_DB", str(tmp_path / "should-not-be-created.sqlite3"))
 
     log = build_activity_log()
 
@@ -263,8 +263,8 @@ def test_build_activity_log_degrades_to_in_memory_when_store_unwritable(monkeypa
     readonly_dir.chmod(0o500)  # read+execute, no write -- blocks mkdir of a child dir
     unwritable_db_path = readonly_dir / "nested" / "activity.sqlite3"
 
-    monkeypatch.setenv("A2A_BRIDGE_DASHBOARD", "1")
-    monkeypatch.setenv("A2A_BRIDGE_ACTIVITY_DB", str(unwritable_db_path))
+    monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD", "1")
+    monkeypatch.setenv("AGENT_BRIDGE_ACTIVITY_DB", str(unwritable_db_path))
 
     try:
         log = build_activity_log()
@@ -279,7 +279,7 @@ def test_build_activity_log_degrades_to_in_memory_when_store_unwritable(monkeypa
 
 
 async def test_route_trusted_available_agent_by_rate_and_project(tmp_path, monkeypatch):
-    from mcp_a2a_bridge.config import ConfigError, load_registry, save_agent
+    from agent_bridge.config import ConfigError, load_registry, save_agent
 
     path = tmp_path / "agents.json"
     spec = {"capabilities": ["review"], "project": "app", "url": "http://example.test"}
@@ -291,10 +291,10 @@ async def test_route_trusted_available_agent_by_rate_and_project(tmp_path, monke
         "expensive": {**spec, "usd_per_million": {"input": 1, "output": 12}},
         "chosen": {**spec, "usd_per_million": {"input": 2, "output": 4}},
     }}))
-    monkeypatch.delenv("A2A_BRIDGE_CONFIG", raising=False)
+    monkeypatch.delenv("AGENT_BRIDGE_CONFIG", raising=False)
     with pytest.raises(ConfigError, match="trusted"):
         load_registry(path)
-    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    monkeypatch.setenv("AGENT_BRIDGE_CONFIG", str(path))
     checked = []
 
     async def fetch(entry):

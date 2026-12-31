@@ -15,12 +15,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
-from mcp_a2a_bridge.acp_client import AcpTasks
-from mcp_a2a_bridge.config import ConfigError, set_enabled
-from mcp_a2a_bridge.dashboard_actions import Change, Prompt, change_agent, editable, playground
-from mcp_a2a_bridge.registry import AgentRegistry, resolved_agent_summary
+from agent_bridge.activity import ActivityLog
+from agent_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.acp_client import AcpTasks
+from agent_bridge.config import ConfigError, set_enabled
+from agent_bridge.dashboard_actions import Change, Prompt, change_agent, editable, playground
+from agent_bridge.registry import AgentRegistry, resolved_agent_summary
 
 _PACKAGE_DIST_DIR = Path(__file__).resolve().parent / "dashboard_dist"
 _SOURCE_DIST_DIR = Path(__file__).resolve().parent.parent.parent / "dashboard" / "dist"
@@ -212,7 +212,7 @@ def build_dashboard_app(
 
     def require_management(request: Request):
         if not bearer_token or not authenticated(request):
-            raise HTTPException(403, "Set A2A_BRIDGE_DASHBOARD_TOKEN and restart the dashboard to use these tools.")
+            raise HTTPException(403, "Set AGENT_BRIDGE_DASHBOARD_TOKEN and restart the dashboard to use these tools.")
         same_origin(request)
 
     def config_path() -> Path:

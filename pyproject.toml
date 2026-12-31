@@ -29,13 +29,8 @@ Repository = "https://github.com/TonPC64/agent-bridge"
 Issues = "https://github.com/TonPC64/agent-bridge/issues"
 
 [project.scripts]
-agent-bridge = "mcp_a2a_bridge.server:main"
-agent-bridge-dashboard = "mcp_a2a_bridge.dashboard_service:main"
-# Legacy command aliases (kept for compatibility)
-a2a-mcp-bridge = "mcp_a2a_bridge.server:main"
-a2a-mcp-bridge-dashboard = "mcp_a2a_bridge.dashboard_service:main"
-mcp-a2a-bridge = "mcp_a2a_bridge.server:main"
-mcp-a2a-bridge-dashboard = "mcp_a2a_bridge.dashboard_service:main"
+agent-bridge = "agent_bridge.server:main"
+agent-bridge-dashboard = "agent_bridge.dashboard_service:main"
 
 [project.optional-dependencies]
 acp = ["agent-client-protocol>=1.2,<2"]
@@ -60,10 +55,10 @@ artifacts = ["dashboard/dist"]
 exclude = ["dashboard/node_modules", ".github", ".worktrees", ".superpowers"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/mcp_a2a_bridge"]
+packages = ["src/agent_bridge"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"dashboard/dist" = "mcp_a2a_bridge/dashboard_dist"
+"dashboard/dist" = "agent_bridge/dashboard_dist"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

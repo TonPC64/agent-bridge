@@ -10,9 +10,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_CONFIG_PATH = Path.home() / ".config" / "a2a-bridge" / "agents.json"
-LOCAL_CONFIG_NAME = ".a2a-agents.json"
-ENV_VAR = "A2A_BRIDGE_CONFIG"
+DEFAULT_CONFIG_PATH = Path.home() / ".config" / "agent-bridge" / "agents.json"
+LOCAL_CONFIG_NAME = ".agent-bridge.json"
+ENV_VAR = "AGENT_BRIDGE_CONFIG"
 MAX_INSTRUCTIONS_CHARS = 20_000
 
 

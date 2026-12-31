@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from mcp_a2a_bridge.config import (
+from agent_bridge.config import (
     AgentEntry,
     ConfigError,
     DEFAULT_CONFIG_PATH,
@@ -14,12 +14,12 @@ from mcp_a2a_bridge.config import (
 
 def test_env_override_wins(tmp_path):
     target = tmp_path / "custom.json"
-    got = resolve_config_path(env={"A2A_BRIDGE_CONFIG": str(target)}, cwd=tmp_path)
+    got = resolve_config_path(env={"AGENT_BRIDGE_CONFIG": str(target)}, cwd=tmp_path)
     assert got == target
 
 
 def test_project_local_file_used_when_present(tmp_path):
-    local = tmp_path / ".a2a-agents.json"
+    local = tmp_path / ".agent-bridge.json"
     local.write_text('{"agents": {}}')
     got = resolve_config_path(env={}, cwd=tmp_path)
     assert got == local

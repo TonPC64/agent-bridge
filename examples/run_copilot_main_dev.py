@@ -21,9 +21,9 @@ from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill, Part, TaskState
 from fastapi import FastAPI
 
-from mcp_a2a_bridge.agent_gate import disabled_reason
-from mcp_a2a_bridge.activity_writer import build_activity_writer
-from mcp_a2a_bridge.usage import token_usage
+from agent_bridge.agent_gate import disabled_reason
+from agent_bridge.activity_writer import build_activity_writer
+from agent_bridge.usage import token_usage
 
 COPILOT_BIN = "copilot"
 DEFAULT_PORT = 9010

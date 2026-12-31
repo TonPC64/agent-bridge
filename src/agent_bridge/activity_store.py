@@ -8,19 +8,19 @@ import sqlite3
 import time
 from pathlib import Path
 
-from mcp_a2a_bridge.usage import token_usage
+from agent_bridge.usage import token_usage
 
-DEFAULT_ACTIVITY_DB = Path.home() / ".config" / "a2a-bridge" / "activity.sqlite3"
+DEFAULT_ACTIVITY_DB = Path.home() / ".config" / "agent-bridge" / "activity.sqlite3"
 
 
 def resolve_activity_db_path() -> Path:
     """Where every bridge process writes to and the dashboard reads from.
 
-    Single source of truth for A2A_BRIDGE_ACTIVITY_DB resolution -- imported
+    Single source of truth for AGENT_BRIDGE_ACTIVITY_DB resolution -- imported
     by both dashboard_service.py and server.py so the default path can never
     drift between the writer side and the reader side.
     """
-    override = os.environ.get("A2A_BRIDGE_ACTIVITY_DB")
+    override = os.environ.get("AGENT_BRIDGE_ACTIVITY_DB")
     return Path(override).expanduser() if override else DEFAULT_ACTIVITY_DB
 
 
@@ -28,7 +28,7 @@ class SQLiteActivityStore:
     """Persist task activity entries so multiple bridge processes can share one log.
 
     Mirrors the upsert-by-id, TTL/LRU-eviction shape of
-    ``mcp_a2a_bridge.sqlite_task_store.SQLiteTaskStore``. WAL mode is enabled
+    ``agent_bridge.sqlite_task_store.SQLiteTaskStore``. WAL mode is enabled
     so one bridge's write does not block another bridge's write, or the
     dashboard's concurrent reads.
     """

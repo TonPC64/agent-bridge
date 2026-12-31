@@ -28,7 +28,7 @@ from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill, Part
 from fastapi import FastAPI
 
-from mcp_a2a_bridge.config import load_registry, resolve_config_path
+from agent_bridge.config import load_registry, resolve_config_path
 
 
 class StdioTransport:
@@ -98,7 +98,7 @@ class CodexAppServerClient:
 
     async def _initialize(self) -> None:
         if not self._initialized:
-            await self._request("initialize", {"clientInfo": {"name": "mcp-a2a-bridge", "version": "0.1.0"}, "capabilities": {"experimentalApi": False}})
+            await self._request("initialize", {"clientInfo": {"name": "agent-bridge", "version": "0.1.0"}, "capabilities": {"experimentalApi": False}})
             self._initialized = True
 
     async def complete(self, prompt: str, thread_id: str | None = None) -> str:

@@ -7,10 +7,10 @@ import httpx
 import pytest
 import uvicorn
 
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.config import AgentEntry, Registry
-from mcp_a2a_bridge.registry import AgentRegistry
-from mcp_a2a_bridge.server import build_server
+from agent_bridge.activity import ActivityLog
+from agent_bridge.config import AgentEntry, Registry
+from agent_bridge.registry import AgentRegistry
+from agent_bridge.server import build_server
 from tests.echo_agent import build_app, build_card
 
 

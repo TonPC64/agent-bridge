@@ -1,8 +1,8 @@
 import pytest
 from a2a.types import AgentCard
 
-from mcp_a2a_bridge.config import AgentEntry, Registry, load_registry
-from mcp_a2a_bridge.registry import (
+from agent_bridge.config import AgentEntry, Registry, load_registry
+from agent_bridge.registry import (
     AgentRegistry,
     AgentUnreachableError,
     UnknownAgentError,
@@ -138,7 +138,7 @@ async def test_add_does_not_register_in_memory_when_persist_fails(tmp_path):
 
     # Verify that save_agent would actually fail with this path
     with pytest.raises(OSError):
-        from mcp_a2a_bridge.config import save_agent
+        from agent_bridge.config import save_agent
         save_agent(path, AgentEntry(name="test", url="http://test", headers={}))
 
     # Now test that add() raises AND doesn't mutate in-memory state
@@ -149,7 +149,7 @@ async def test_add_does_not_register_in_memory_when_persist_fails(tmp_path):
 
 
 def test_summary_includes_instructions_text(tmp_path):
-    from mcp_a2a_bridge.registry import ResolvedAgent, resolved_agent_summary
+    from agent_bridge.registry import ResolvedAgent, resolved_agent_summary
     f = tmp_path / "AGENTS.md"
     f.write_text("be nice")
     ok = resolved_agent_summary(ResolvedAgent(AgentEntry("a", "http://x", {}, str(f)), None, "down"))
@@ -160,8 +160,8 @@ def test_summary_includes_instructions_text(tmp_path):
 
 def test_disabled_agent_is_not_fetched_or_usable(tmp_path):
     import asyncio, json
-    from mcp_a2a_bridge.config import load_registry, set_enabled
-    from mcp_a2a_bridge.registry import AgentDisabledError, AgentRegistry
+    from agent_bridge.config import load_registry, set_enabled
+    from agent_bridge.registry import AgentDisabledError, AgentRegistry
 
     path = tmp_path / "agents.json"
     path.write_text(json.dumps({"agents": {"a": {"url": "http://x:1"}}}))

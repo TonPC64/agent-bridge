@@ -11,10 +11,10 @@ from dataclasses import dataclass
 from queue import Queue
 from typing import Any
 
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
-from mcp_a2a_bridge.config import AgentEntry
-from mcp_a2a_bridge.snapshots import SnapshotSubscribers
-from mcp_a2a_bridge.usage import token_usage
+from agent_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.config import AgentEntry
+from agent_bridge.snapshots import SnapshotSubscribers
+from agent_bridge.usage import token_usage
 
 TEXT_PREVIEW_LIMIT = 4000
 STORE_RETRY_COOLDOWN = 30.0
@@ -175,7 +175,7 @@ class ActivityLog:
                     if not self._store_failure_reported:
                         self._store_failure_reported = True
                         print(
-                            "mcp-a2a-bridge: shared activity store write failed, "
+                            "agent-bridge: shared activity store write failed, "
                             f"pausing shared-store writes for "
                             f"{self._store_retry_cooldown:g}s: {exc}",
                             file=sys.stderr,

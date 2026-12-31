@@ -17,9 +17,9 @@ from a2a.server.tasks import TaskUpdater
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill, Part
 from fastapi import FastAPI
 
-from mcp_a2a_bridge.agent_gate import disabled_reason
-from mcp_a2a_bridge.activity_writer import build_activity_writer
-from mcp_a2a_bridge.sqlite_task_store import SQLiteTaskStore
+from agent_bridge.agent_gate import disabled_reason
+from agent_bridge.activity_writer import build_activity_writer
+from agent_bridge.sqlite_task_store import SQLiteTaskStore
 
 PORT = int(os.environ.get("LLM_COUNCIL_A2A_PORT", "9013"))
 COUNCIL_URL = os.environ.get("LLM_COUNCIL_URL", "http://127.0.0.1:8001").rstrip("/")

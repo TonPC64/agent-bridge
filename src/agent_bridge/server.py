@@ -14,14 +14,14 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.runner import serve_loop
 from mcp.server.stdio import stdio_server
 
-from mcp_a2a_bridge import client
-from mcp_a2a_bridge.acp_client import AcpTasks
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore, resolve_activity_db_path
-from mcp_a2a_bridge.config import AgentEntry, ConfigError, load_registry, resolve_config_path
-from mcp_a2a_bridge.registry import AgentRegistry, resolved_agent_summary
+from agent_bridge import client
+from agent_bridge.acp_client import AcpTasks
+from agent_bridge.activity import ActivityLog
+from agent_bridge.activity_store import SQLiteActivityStore, resolve_activity_db_path
+from agent_bridge.config import AgentEntry, ConfigError, load_registry, resolve_config_path
+from agent_bridge.registry import AgentRegistry, resolved_agent_summary
 
-CLIENT_NAME = os.environ.get("A2A_BRIDGE_CLIENT_NAME", "mcp-a2a-bridge").strip() or "mcp-a2a-bridge"
+CLIENT_NAME = os.environ.get("AGENT_BRIDGE_CLIENT_NAME", "agent-bridge").strip() or "agent-bridge"
 INSTRUCTIONS = (
     "Call remote A2A (Agent2Agent) and local ACP agents. Start with a2a_list_agents to see "
     "which agents exist and what they can do. Use a2a_send_message to ask one "
@@ -41,12 +41,12 @@ SUPPORTED_PROTOCOL_VERSIONS = (
 
 
 def _dashboard_enabled() -> bool:
-    return os.environ.get("A2A_BRIDGE_DASHBOARD", "").strip().lower() in {"1", "true", "yes", "on"}
+    return os.environ.get("AGENT_BRIDGE_DASHBOARD", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def build_activity_log() -> ActivityLog:
     """Build the bridge's ActivityLog, backed by the shared SQLite store when
-    A2A_BRIDGE_DASHBOARD=1 so the standalone mcp-a2a-bridge-dashboard process
+    AGENT_BRIDGE_DASHBOARD=1 so the standalone agent-bridge-dashboard process
     (see dashboard_service.py) can see this process's activity. Unset (the
     default) keeps activity in-memory only -- no SQLite file is touched.
     """
@@ -56,7 +56,7 @@ def build_activity_log() -> ActivityLog:
         return ActivityLog(store=SQLiteActivityStore(resolve_activity_db_path()))
     except Exception as exc:
         print(
-            f"mcp-a2a-bridge: dashboard activity persistence disabled -- "
+            f"agent-bridge: dashboard activity persistence disabled -- "
             f"could not open activity store: {exc}",
             file=sys.stderr,
         )
@@ -73,7 +73,7 @@ class Workflow:
 
 def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -> MCPServer:
     activity = activity if activity is not None else ActivityLog()
-    controls = os.environ.get("A2A_BRIDGE_ACP_CONTROLS") == "1"
+    controls = os.environ.get("AGENT_BRIDGE_ACP_CONTROLS") == "1"
     acp = AcpTasks(activity.store if controls else None)
     paused: dict[str, Workflow] = {}
 
@@ -84,7 +84,7 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
         finally:
             await acp.close()
 
-    server = MCPServer(name="a2a-bridge", instructions=INSTRUCTIONS, lifespan=lifespan)
+    server = MCPServer(name="agent-bridge", instructions=INSTRUCTIONS, lifespan=lifespan)
 
     @server.tool()
     async def a2a_list_agents(refresh: bool = False) -> dict:
@@ -386,7 +386,7 @@ def main() -> None:
     try:
         registry = AgentRegistry(load_registry(resolve_config_path()))
     except ConfigError as exc:
-        print(f"mcp-a2a-bridge: {exc}", file=sys.stderr)
+        print(f"agent-bridge: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
     activity = build_activity_log()

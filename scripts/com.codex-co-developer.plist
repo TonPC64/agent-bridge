@@ -16,7 +16,7 @@
   <string>__REPO__</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>A2A_BRIDGE_DASHBOARD</key><string>1</string>
+    <key>AGENT_BRIDGE_DASHBOARD</key><string>1</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>

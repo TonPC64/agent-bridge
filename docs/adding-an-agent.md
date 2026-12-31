@@ -30,7 +30,7 @@ cp scripts/com.my-agent.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.my-agent.plist
 ```
 
-Set `A2A_BRIDGE_DASHBOARD=1` (and `A2A_BRIDGE_DASHBOARD_PORT=9100`) in the plist so its tasks show on the dashboard. After editing a plist run `launchctl bootout` then `bootstrap`; `kickstart -k` reuses the old plist. Use `python3`, not `python`.
+Set `AGENT_BRIDGE_DASHBOARD=1` (and `AGENT_BRIDGE_DASHBOARD_PORT=9100`) in the plist so its tasks show on the dashboard. After editing a plist run `launchctl bootout` then `bootstrap`; `kickstart -k` reuses the old plist. Use `python3`, not `python`.
 
 ## 3. Register it
 
@@ -40,7 +40,7 @@ Either call the MCP tool (saves to the registry file):
 a2a_add_agent name=my_agent url=http://127.0.0.1:9017
 ```
 
-or edit `~/.config/a2a-bridge/agents.json` (the dashboard reloads it live):
+or edit `~/.config/agent-bridge/agents.json` (the dashboard reloads it live):
 
 ```json
 {
