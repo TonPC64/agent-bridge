@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from weakref import WeakKeyDictionary
 
 import httpx
 from a2a.client import ClientConfig, ClientFactory
@@ -286,12 +289,58 @@ async def consume_stream(
     )
 
 
-def _http_client(entry: AgentEntry) -> httpx.AsyncClient:
+_MAX_HTTP_POOLS_PER_LOOP = 16
+_HTTP_POOLS: WeakKeyDictionary[asyncio.AbstractEventLoop, OrderedDict[tuple[tuple[str, str], ...], list]] = WeakKeyDictionary()
+
+
+def _headers_for(entry: AgentEntry) -> httpx.Headers:
     headers = httpx.Headers(
         {"X-A2A-Source": os.environ.get("AGENT_BRIDGE_CLIENT_NAME", "agent-bridge").strip() or "agent-bridge"}
     )
     headers.update(entry.headers)
-    return httpx.AsyncClient(headers=headers, timeout=None)
+    return headers
+
+
+def _http_client(entry: AgentEntry) -> httpx.AsyncClient:
+    return httpx.AsyncClient(headers=_headers_for(entry), timeout=None)
+
+
+@asynccontextmanager
+async def _pooled_http_client(entry: AgentEntry) -> AsyncIterator[httpx.AsyncClient]:
+    """Reuse a keep-alive httpx.AsyncClient per event loop and header set."""
+    loop = asyncio.get_running_loop()
+    headers = _headers_for(entry)
+    key = tuple(sorted((k.lower(), v) for k, v in headers.items()))
+    pools = _HTTP_POOLS.setdefault(loop, OrderedDict())
+    slot = pools.get(key)
+    if slot is None or slot[0].is_closed:
+        if len(pools) >= _MAX_HTTP_POOLS_PER_LOOP:
+            evict_key = next((k for k, v in pools.items() if v[1] == 0), None)
+            if evict_key is not None:
+                evicted_client, _ = pools.pop(evict_key)
+                await evicted_client.aclose()
+        http_client = httpx.AsyncClient(
+            headers=headers,
+            timeout=None,
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=32),
+        )
+        slot = [http_client, 0]
+        pools[key] = slot
+    else:
+        pools.move_to_end(key)
+    slot[1] += 1
+    try:
+        yield slot[0]
+    finally:
+        slot[1] = max(0, slot[1] - 1)
+
+
+async def close_http_pools() -> None:
+    """Close pooled HTTP clients associated with the current event loop."""
+    loop = asyncio.get_running_loop()
+    pools = _HTTP_POOLS.pop(loop, None)
+    if pools:
+        await asyncio.gather(*(slot[0].aclose() for slot in pools.values() if not slot[0].is_closed), return_exceptions=True)
 
 
 def _build_client(http_client: httpx.AsyncClient, card: AgentCard):
@@ -311,7 +360,7 @@ async def send_message(
     timeout_s: int = 60,
     on_update: Callable[[A2AResult], Awaitable[None]] | None = None,
 ) -> A2AResult:
-    async with _http_client(entry) as http_client:
+    async with _pooled_http_client(entry) as http_client:
         client = _build_client(http_client, card)
         request = SendMessageRequest(
             message=new_text_message(
@@ -331,14 +380,14 @@ async def send_message(
 
 
 async def get_task(entry: AgentEntry, card: AgentCard, task_id: str) -> A2AResult:
-    async with _http_client(entry) as http_client:
+    async with _pooled_http_client(entry) as http_client:
         client = _build_client(http_client, card)
         task = await client.get_task(GetTaskRequest(id=task_id))
         return _task_result(task)
 
 
 async def cancel_task(entry: AgentEntry, card: AgentCard, task_id: str) -> A2AResult:
-    async with _http_client(entry) as http_client:
+    async with _pooled_http_client(entry) as http_client:
         client = _build_client(http_client, card)
         task = await client.cancel_task(CancelTaskRequest(id=task_id))
         return _task_result(task)

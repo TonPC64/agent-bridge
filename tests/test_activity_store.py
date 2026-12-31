@@ -190,3 +190,14 @@ def test_persists_and_closes_acp_sessions(tmp_path):
     after = reloaded.list_sessions()[0]
     assert after["live"] == 0
     assert after["last_state"] == "completed"
+
+
+def test_reuses_thread_local_connection_and_closes_cleanly(tmp_path):
+    store = SQLiteActivityStore(tmp_path / "activity.sqlite3")
+    first = store._connect()
+    second = store._connect()
+    assert first is second
+    store.close()
+    reopened = store._connect()
+    assert reopened is not first
+    store.close()

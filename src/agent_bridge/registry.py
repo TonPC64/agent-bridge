@@ -297,6 +297,9 @@ class AgentRegistry:
     def subscribe(self) -> Queue[dict[str, Any]]:
         return self._subscribers.subscribe()
 
+    def subscribe_async(self, loop):
+        return self._subscribers.subscribe_async(loop)
+
     def unsubscribe(self, subscriber: Queue[dict[str, Any]]) -> None:
         self._subscribers.unsubscribe(subscriber)
 

@@ -343,3 +343,20 @@ async def test_direct_message_accepts_only_valid_reported_counts():
     }})
     result = await consume_stream(as_stream([StreamResponse(message=message)]), None, None)
     assert result.usage == {"total_tokens": 0}
+
+
+async def test_pooled_http_client_reuses_and_closes_cleanly():
+    from agent_bridge.client import _pooled_http_client, close_http_pools
+
+    entry = AgentEntry(name="a", url="http://example.com", headers={"X-Test": "1"})
+    async with _pooled_http_client(entry) as c1:
+        pass
+    async with _pooled_http_client(entry) as c2:
+        pass
+    assert c1 is c2
+    await close_http_pools()
+    assert c1.is_closed
+    async with _pooled_http_client(entry) as c3:
+        pass
+    assert c3 is not c1
+    await close_http_pools()

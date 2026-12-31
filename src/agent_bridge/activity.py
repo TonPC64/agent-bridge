@@ -71,6 +71,9 @@ class ActivityLog:
         # loop that first awaits it, so cross-thread contention could hang the
         # primary stdio bridge. threading.Lock works safely across threads.
         self._lock = threading.Lock()
+        self._store_lock = threading.Lock()
+        self._seq = 0
+        self._persisted_seq: OrderedDict[str, int] = OrderedDict()
         self._subscribers = SnapshotSubscribers()
         self._store = store
         self._store_retry_cooldown = store_retry_cooldown
@@ -99,6 +102,8 @@ class ActivityLog:
         with self._lock:
             key = task_id or uuid.uuid4().hex
             now = time.time()
+            self._seq += 1
+            write_seq = self._seq
             preview = text[:TEXT_PREVIEW_LIMIT]
 
             replaced = None
@@ -159,39 +164,37 @@ class ActivityLog:
                 usage=usage or (existing.usage if existing else None),
             )
             self._entries[key] = entry
-            if self._store is not None and now >= self._store_paused_until:
-                try:
-                    # A poll without counts must preserve newer usage from other writers.
-                    self._store.upsert({**entry.to_dict(), "usage": usage})
-                    if replaced is not None:
-                        self._store.delete(replaces_task_id)
-                    self._store_failure_reported = False
-                except Exception as exc:
-                    # A crashed/slow/misconfigured shared store must never fail
-                    # or slow down the real A2A tool call (spec "Error
-                    # handling"). Pause writes for a cooldown instead of
-                    # retrying immediately, so sustained contention doesn't
-                    # re-pay the busy_timeout on every tool call -- but do not
-                    # disable permanently, or one momentary lock contention
-                    # would blind this process's activity for its whole
-                    # lifetime. Warn once per outage to avoid flooding stderr,
-                    # which is the bridge's only log channel.
-                    # Anchor the cooldown to when the write actually failed,
-                    # not to `now` (captured before the attempt): a contended
-                    # write can itself burn the whole busy_timeout, which would
-                    # otherwise leave the window already expired on return.
-                    self._store_paused_until = time.time() + self._store_retry_cooldown
-                    if not self._store_failure_reported:
-                        self._store_failure_reported = True
-                        print(
-                            "agent-bridge: shared activity store write failed, "
-                            f"pausing shared-store writes for "
-                            f"{self._store_retry_cooldown:g}s: {exc}",
-                            file=sys.stderr,
-                        )
-            if self._subscribers.count:
-                self._subscribers.publish(self._snapshot_locked())
-            return entry
+            store_payload = {**entry.to_dict(), "usage": usage} if self._store is not None else None
+            snapshot = self._snapshot_locked() if self._subscribers.count else None
+
+        if self._store is not None and store_payload is not None:
+            with self._store_lock:
+                if write_seq > self._persisted_seq.get(key, 0) and now >= self._store_paused_until:
+                    try:
+                        # A poll without counts must preserve newer usage from other writers.
+                        self._store.upsert(store_payload)
+                        if replaced is not None:
+                            self._store.delete(replaces_task_id)
+                        self._persisted_seq[key] = write_seq
+                        self._persisted_seq.move_to_end(key)
+                        while len(self._persisted_seq) > self._maxsize:
+                            self._persisted_seq.popitem(last=False)
+                        self._store_failure_reported = False
+                    except Exception as exc:
+                        # Anchor the cooldown to when the write actually failed.
+                        self._store_paused_until = time.time() + self._store_retry_cooldown
+                        if not self._store_failure_reported:
+                            self._store_failure_reported = True
+                            print(
+                                "agent-bridge: shared activity store write failed, "
+                                f"pausing shared-store writes for "
+                                f"{self._store_retry_cooldown:g}s: {exc}",
+                                file=sys.stderr,
+                            )
+
+        if snapshot is not None:
+            self._subscribers.publish(snapshot)
+        return entry
 
     async def list(self) -> list[TaskActivity]:
         with self._lock:
@@ -207,11 +210,15 @@ class ActivityLog:
         """
         with self._lock:
             self._entries = OrderedDict((entry.id, entry) for entry in reversed(entries))
-            if self._subscribers.count:
-                self._subscribers.publish(self._snapshot_locked())
+            snapshot = self._snapshot_locked() if self._subscribers.count else None
+        if snapshot is not None:
+            self._subscribers.publish(snapshot)
 
     def subscribe(self) -> Queue[dict[str, Any]]:
         return self._subscribers.subscribe()
+
+    def subscribe_async(self, loop):
+        return self._subscribers.subscribe_async(loop)
 
     def unsubscribe(self, subscriber: Queue[dict[str, Any]]) -> None:
         self._subscribers.unsubscribe(subscriber)
