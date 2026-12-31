@@ -76,3 +76,15 @@ def test_run_init_creates_roles_and_config_without_overwriting(monkeypatch, tmp_
 def test_dispatch_cli_returns_none_for_default_mcp_mode():
     assert dispatch_cli([]) is None
     assert dispatch_cli(["--unknown"]) is None
+
+
+def test_dispatch_cli_handles_help_and_version():
+    help_buf = io.StringIO()
+    assert dispatch_cli(["--help"], stream=help_buf) == 0
+    assert "doctor" in help_buf.getvalue()
+    assert "init" in help_buf.getvalue()
+    assert "AGENT_BRIDGE_TRANSPORT=http" in help_buf.getvalue()
+
+    ver_buf = io.StringIO()
+    assert dispatch_cli(["--version"], stream=ver_buf) == 0
+    assert ver_buf.getvalue().startswith("agent-bridge ")

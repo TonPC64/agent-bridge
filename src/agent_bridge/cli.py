@@ -168,13 +168,42 @@ def run_init(argv: list[str] | None = None, *, stream=None) -> int:
     return 0
 
 
-def dispatch_cli(argv: list[str]) -> int | None:
-    """Handle `agent-bridge doctor|init` subcommands; return None for normal MCP startup."""
+def _package_version() -> str:
+    try:
+        from importlib.metadata import version
+
+        return version("agent-bridge-mcp")
+    except Exception:
+        return "unknown"
+
+
+def _help_text() -> str:
+    return (
+        "usage: agent-bridge [command] [options]\n\n"
+        "Run the Agent Bridge MCP server (stdio by default, or Streamable HTTP with AGENT_BRIDGE_TRANSPORT=http).\n\n"
+        "commands:\n"
+        "  doctor    Check ACP SDK, local agent CLIs, and print a suggested agents.json snippet.\n"
+        "  init      Generate starter role templates and agents.json without overwriting existing files.\n\n"
+        "options:\n"
+        "  -h, --help     Show this help message and exit.\n"
+        "  -V, --version  Show the installed version and exit.\n"
+    )
+
+
+def dispatch_cli(argv: list[str], *, stream=None) -> int | None:
+    """Handle `agent-bridge doctor|init|--help|--version`; return None for normal MCP startup."""
     if not argv:
         return None
+    out = stream if stream is not None else sys.stdout
     command, rest = argv[0], argv[1:]
+    if command in {"-h", "--help"}:
+        out.write(_help_text())
+        return 0
+    if command in {"-V", "--version"}:
+        out.write(f"agent-bridge {_package_version()}\n")
+        return 0
     if command == "doctor":
-        return run_doctor(rest)
+        return run_doctor(rest, stream=out)
     if command == "init":
-        return run_init(rest)
+        return run_init(rest, stream=out)
     return None
