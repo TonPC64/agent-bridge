@@ -107,6 +107,7 @@ def build_dashboard_app(
     bearer_token: str | None = None,
     store: SQLiteActivityStore | None = None,
     redact: bool | None = None,
+    local_origins: tuple[str, ...] = (),
 ) -> FastAPI:
     dist_dir = dist_dir if dist_dir is not None else DIST_DIR
     should_redact = redaction_enabled() if redact is None else redact
@@ -132,7 +133,25 @@ def build_dashboard_app(
 
     app = FastAPI(title="Agent Bridge dashboard", lifespan=lifespan)
 
+    def local_access(request: Request) -> bool:
+        if not local_origins or not request.client or request.client.host not in ("127.0.0.1", "::1"):
+            return False
+        origin = str(request.base_url).rstrip("/")
+        return (
+            origin in local_origins
+            and (request.url.hostname in ("localhost", "127.0.0.1", "::1")
+                 or (request.url.hostname or "").endswith(".localhost"))
+            and request.headers.get("origin", origin) == origin
+            and all(
+                ip.strip() in ("127.0.0.1", "::1")
+                for chain in request.headers.getlist("x-forwarded-for")
+                for ip in chain.split(",")
+            )
+        )
+
     def authenticated(request: Request) -> bool:
+        if local_access(request):
+            return True
         authorization = request.headers.get("authorization", "")
         scheme, _, token = authorization.partition(" ")
         supplied_token = token if scheme.lower() == "bearer" else request.cookies.get("dashboard_token", "")
@@ -167,8 +186,8 @@ def build_dashboard_app(
         logo_url = "data:image/svg+xml;base64," + base64.b64encode(logo_path.read_bytes()).decode("ascii")
 
     @app.get("/login", response_class=HTMLResponse)
-    async def login_form():
-        if not bearer_token:
+    async def login_form(request: Request):
+        if not bearer_token or local_access(request):
             return RedirectResponse("/", status_code=303)
         return _login_page(logo_url)
 

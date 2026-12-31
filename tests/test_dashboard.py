@@ -178,6 +178,33 @@ def test_dashboard_token_protects_html_api_static_and_sse(tmp_path):
     assert client.get("/api/tasks").status_code == 200
 
 
+def test_local_dashboard_access_is_opt_in_and_limited_to_loopback():
+    origin = "https://bridge.localhost"
+    local = {"base_url": origin, "client": ("127.0.0.1", 12345)}
+    options = {"bearer_token": "test-token"}
+    app = build_dashboard_app(fake_registry(), ActivityLog(), **options)
+    assert TestClient(app, **local).get("/api/tasks").status_code == 401
+
+    app = build_dashboard_app(
+        fake_registry(), ActivityLog(), **options, local_origins=(origin, "https://example.org")
+    )
+    client = TestClient(app, **local)
+    assert client.get("/login", follow_redirects=False).headers["location"] == "/"
+    assert client.get("/api/tasks").status_code == 200
+    assert not client.cookies
+    path = "/api/manage/agent"
+    headers = {"X-Agent-Bridge": "1", "Origin": origin, "X-Forwarded-For": "::1"}
+    assert client.get(path, headers=headers).status_code == 200
+    assert client.get(path).status_code == 403
+    assert client.get(path, headers={**headers, "Origin": "https://other.localhost"}).status_code == 401
+    assert client.get(path, headers={**headers, "X-Forwarded-For": "192.0.2.1, ::1"}).status_code == 401
+    assert client.get("https://other.localhost/api/tasks").status_code == 401
+    assert client.get("https://example.org/api/tasks").status_code == 401
+    remote = TestClient(app, base_url=origin, client=("192.0.2.1", 12345))
+    assert remote.get("/api/tasks").status_code == 401
+    assert remote.get("/api/tasks", headers={"Authorization": "Bearer test-token"}).status_code == 200
+
+
 def test_dashboard_login_is_accessible_and_does_not_echo_invalid_tokens():
     client = TestClient(build_dashboard_app(fake_registry(), ActivityLog(), bearer_token="test-token"))
 
