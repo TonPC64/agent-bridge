@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import ipaddress
 import json
 import queue
 import secrets
 from contextlib import asynccontextmanager, suppress
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -100,6 +101,42 @@ async def _wait_for_next(subscriber: "queue.Queue[dict]") -> dict:
             continue
 
 
+def _is_loopback_ip(value: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(value.strip())
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return addr.is_loopback
+
+
+def _normalize_origin(raw: str) -> str:
+    parsed = urlsplit(raw)
+    host = (parsed.hostname or "").lower()
+    if (
+        parsed.scheme not in ("http", "https")
+        or not host
+        or not (host == "localhost" or host.endswith(".localhost"))
+        or parsed.path
+        or parsed.query
+        or parsed.fragment
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        raise ValueError(
+            f"Invalid local dashboard origin {raw!r}: must be http(s)://localhost or *.localhost with no path."
+        )
+    port = parsed.port
+    default_port = 80 if parsed.scheme == "http" else 443
+    netloc = host if port is None or port == default_port else f"{host}:{port}"
+    return f"{parsed.scheme}://{netloc}"
+
+
+def normalize_local_origins(origins: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+    return tuple(_normalize_origin(entry) for entry in origins)
+
+
 def build_dashboard_app(
     registry: AgentRegistry,
     activity: ActivityLog,
@@ -107,9 +144,11 @@ def build_dashboard_app(
     bearer_token: str | None = None,
     store: SQLiteActivityStore | None = None,
     redact: bool | None = None,
+    local_origins: tuple[str, ...] = (),
 ) -> FastAPI:
     dist_dir = dist_dir if dist_dir is not None else DIST_DIR
     should_redact = redaction_enabled() if redact is None else redact
+    allowed_local_origins = normalize_local_origins(local_origins)
     acp = AcpTasks(store)
     prompt_log = ActivityLog(store=store) if store else activity
 
@@ -132,7 +171,39 @@ def build_dashboard_app(
 
     app = FastAPI(title="Agent Bridge dashboard", lifespan=lifespan)
 
+    def local_access(request: Request) -> bool:
+        if not allowed_local_origins or not request.client or not _is_loopback_ip(request.client.host):
+            return False
+        if any(request.headers.get(h) for h in ("forwarded", "x-real-ip", "via")):
+            return False
+        if request.method not in ("GET", "HEAD"):
+            fetch_site = request.headers.get("sec-fetch-site")
+            if fetch_site is not None and fetch_site != "same-origin":
+                return False
+        raw_origin = str(request.base_url).rstrip("/")
+        try:
+            origin = _normalize_origin(raw_origin)
+        except ValueError:
+            return False
+        req_origin = request.headers.get("origin")
+        if req_origin is not None:
+            try:
+                if _normalize_origin(req_origin) != origin:
+                    return False
+            except ValueError:
+                return False
+        return (
+            origin in allowed_local_origins
+            and all(
+                _is_loopback_ip(ip)
+                for chain in request.headers.getlist("x-forwarded-for")
+                for ip in chain.split(",")
+            )
+        )
+
     def authenticated(request: Request) -> bool:
+        if local_access(request):
+            return True
         authorization = request.headers.get("authorization", "")
         scheme, _, token = authorization.partition(" ")
         supplied_token = token if scheme.lower() == "bearer" else request.cookies.get("dashboard_token", "")
@@ -167,8 +238,8 @@ def build_dashboard_app(
         logo_url = "data:image/svg+xml;base64," + base64.b64encode(logo_path.read_bytes()).decode("ascii")
 
     @app.get("/login", response_class=HTMLResponse)
-    async def login_form():
-        if not bearer_token:
+    async def login_form(request: Request):
+        if not bearer_token or local_access(request):
             return RedirectResponse("/", status_code=303)
         return _login_page(logo_url)
 

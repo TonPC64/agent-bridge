@@ -162,10 +162,22 @@ def main() -> None:
     host = os.environ.get("AGENT_BRIDGE_DASHBOARD_HOST", DEFAULT_DASHBOARD_HOST)
     port = int(os.environ.get("AGENT_BRIDGE_DASHBOARD_PORT", DEFAULT_DASHBOARD_PORT))
     bearer_token = os.environ.get("AGENT_BRIDGE_DASHBOARD_TOKEN", "").strip() or None
+    local_origins = tuple(os.environ.get("AGENT_BRIDGE_DASHBOARD_LOCAL_ORIGINS", "").split())
+    if local_origins:
+        if host not in ("127.0.0.1", "::1") or not bearer_token:
+            raise SystemExit("Local dashboard access requires a loopback bind (127.0.0.1 or ::1) and a dashboard token.")
+        from agent_bridge.dashboard import normalize_local_origins
+
+        try:
+            local_origins = normalize_local_origins(local_origins)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
 
     store = SQLiteActivityStore(resolve_activity_db_path())
     activity = ActivityLog()
-    app = build_dashboard_app(registry, activity, bearer_token=bearer_token, store=store)
+    app = build_dashboard_app(
+        registry, activity, bearer_token=bearer_token, store=store, local_origins=local_origins
+    )
 
     async def _serve() -> None:
         aliases = registry.http_aliases()

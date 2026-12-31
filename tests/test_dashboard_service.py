@@ -1,6 +1,8 @@
 import asyncio
 import json
 
+import pytest
+
 from agent_bridge.config import Registry
 import agent_bridge.dashboard_service as dashboard_service
 from agent_bridge.activity import ActivityLog
@@ -43,6 +45,24 @@ async def test_poll_task_publishes_new_snapshot_from_store(tmp_path):
 
 def test_dashboard_binds_loopback_by_default():
     assert DEFAULT_DASHBOARD_HOST == "127.0.0.1"
+
+
+@pytest.mark.parametrize(
+    "host,token,origins,match",
+    [
+        ("0.0.0.0", "test-token", "https://bridge.localhost", "loopback bind"),
+        ("127.0.0.1", "", "https://bridge.localhost", "loopback bind"),
+        ("127.0.0.1", "test-token", "http://127.0.0.1:9100", "Invalid local dashboard origin"),
+        ("127.0.0.1", "test-token", "https://example.org", "Invalid local dashboard origin"),
+    ],
+)
+def test_local_dashboard_requires_loopback_token_and_valid_origins(monkeypatch, host, token, origins, match):
+    monkeypatch.setattr(dashboard_service, "load_registry", lambda _: Registry(path=None, agents={}))
+    monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD_LOCAL_ORIGINS", origins)
+    monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD_TOKEN", token)
+    monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD_HOST", host)
+    with pytest.raises(SystemExit, match=match):
+        dashboard_service.main()
 
 
 def test_dashboard_allows_tokenless_lan_bind(monkeypatch, tmp_path):
