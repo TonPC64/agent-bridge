@@ -13,6 +13,7 @@ export interface TaskActivity {
   destination?: string;
   details?: {
     project?: string;
+    group_id?: string;
     estimated_usd?: number;
     duration_ms?: number;
     tool_calls?: number;
@@ -150,8 +151,42 @@ export function TaskList({ tasks }: { tasks: TaskActivity[] }) {
     return <p className="empty-state" role="status">No task activity yet. New work will appear here automatically.</p>;
   }
 
+  const visibleTasks = tasks.slice(0, visibleCount);
+  const fanOutGroups = new Map<string, TaskActivity[]>();
+  for (const task of tasks) {
+    const gid = task.details?.group_id;
+    if (!gid) continue;
+    const list = fanOutGroups.get(gid) ?? [];
+    list.push(task);
+    fanOutGroups.set(gid, list);
+  }
+  const sharedGroups = Array.from(fanOutGroups.entries()).filter(([, items]) => items.length >= 2);
+
   return (
     <div className="table-scroll">
+    {sharedGroups.length > 0 && (
+      <section className="fanout-groups" aria-label="Parallel fan-out comparisons">
+        {sharedGroups.map(([gid, items]) => (
+          <div key={gid} className="fanout-group" data-group-id={gid}>
+            <div className="section-heading">
+              <h3>Fan-out {gid.slice(0, 8)}</h3>
+              <span className="item-count">{items.length} agents</span>
+            </div>
+            <div className="fanout-grid" style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "repeat(auto-fit, minmax(14rem, 1fr))" }}>
+              {items.map((item) => (
+                <article key={item.id} className="glass-panel" aria-label={`${item.agent} fan-out result`}>
+                  <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                    <strong>{item.agent}</strong>
+                    <span className={`badge badge-${item.state}`}>{item.state}</span>
+                  </header>
+                  <p className="task-text">{truncateTaskText(item.text || "No details yet", 200)}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+    )}
     <table className="data-table task-table">
       <caption className="sr-only">Recent A2A task activity, with task logs and metadata</caption>
       <thead>
@@ -161,7 +196,7 @@ export function TaskList({ tasks }: { tasks: TaskActivity[] }) {
         </tr>
       </thead>
       <tbody>
-        {tasks.slice(0, visibleCount).map((task) => {
+        {visibleTasks.map((task) => {
           const source = task.source ?? task.agent;
           const destination = task.destination ?? task.agent;
           const detail = task.text.trim();

@@ -94,6 +94,7 @@ class ActivityLog:
         usage: dict[str, int] | None = None,
         target: AgentEntry | None = None,
         event: str | None = None,
+        group_id: str | None = None,
     ) -> TaskActivity:
         with self._lock:
             key = task_id or uuid.uuid4().hex
@@ -124,6 +125,8 @@ class ActivityLog:
             details["duration_ms"] = max(0, round((now - created_at) * 1000))
             if event == "tool_call":
                 details["tool_calls"] = int(details.get("tool_calls", 0)) + 1
+            if group_id:
+                details["group_id"] = group_id
             if usage:
                 delta = token_delta(previous.usage if previous else None, usage)
                 if delta:
