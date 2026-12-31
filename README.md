@@ -364,6 +364,41 @@ uv run agent-bridge-dashboard
 It listens only on `127.0.0.1:9100` by default. Open
 `http://127.0.0.1:9100` on the same machine.
 
+### Run with Docker
+
+A single pure multi-stage **Alpine** image (`node:24-alpine` for the dashboard
+bundle, `alpine:latest` non-root Python runtime) supports both the dashboard and
+MCP stdio server. Multi-arch images (`linux/amd64`, `linux/arm64`) are published
+to GitHub Container Registry on `main` and `v*` releases with `zstd` layer
+compression as `ghcr.io/tonpc64/agent-bridge:latest`.
+
+```bash
+export AGENT_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)"
+docker compose up -d
+```
+
+Or run the published image directly in **dashboard** (default) or **MCP-only** mode
+using the same config directory and env vars:
+
+```bash
+# Dashboard
+docker run --rm -p 127.0.0.1:9100:9100 \
+  -e AGENT_BRIDGE_DASHBOARD_HOST=0.0.0.0 \
+  -e AGENT_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)" \
+  -v "$HOME/.config/agent-bridge:/var/lib/agent-bridge/.config/agent-bridge" \
+  ghcr.io/tonpc64/agent-bridge:latest
+
+# MCP stdio server (same image, switch via AGENT_BRIDGE_MODE=mcp)
+docker run --rm -i \
+  -e AGENT_BRIDGE_MODE=mcp \
+  -v "$HOME/.config/agent-bridge:/var/lib/agent-bridge/.config/agent-bridge" \
+  ghcr.io/tonpc64/agent-bridge:latest
+```
+
+Keep the host port bound to `127.0.0.1` and place a TLS reverse proxy with
+network controls in front of it for remote access. Never expose the dashboard
+directly to the public internet.
+
 ### Token usage per task
 
 Each task shows the latest token count reported by its agent. Open **view details**
