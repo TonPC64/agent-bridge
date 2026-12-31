@@ -10,7 +10,7 @@ Read it before changing code, then read the relevant skill:
 ## Project map
 
 - `src/agent_bridge/` — core MCP bridge, A2A client, registry, activity store, optional dashboard backend.
-- `examples/copilot_a2a_agent/` — optional Copilot A2A server example.
+- `examples/` — optional A2A and ACP agent server examples (including `run_copilot_main_dev.py`).
 - `dashboard/` — optional React/Vite dashboard frontend.
 - `tests/` — Python tests, including integration coverage.
 - `.github/workflows/ci.yml` — CI for Python and dashboard.

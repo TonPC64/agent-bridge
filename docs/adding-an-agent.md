@@ -23,10 +23,10 @@ Notes when wrapping `claude -p`: do not pass `--bare` (it skips your login and f
 
 ## 2. Keep it running (macOS launchd)
 
-Copy `scripts/com.claude-co-dev.plist`, change the label, script, and log path, then:
+Copy `launchd/com.claude-co-dev.plist`, change the label, script, and log path, then:
 
 ```bash
-cp scripts/com.my-agent.plist ~/Library/LaunchAgents/
+cp launchd/com.my-agent.plist ~/Library/LaunchAgents/
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.my-agent.plist
 ```
 
