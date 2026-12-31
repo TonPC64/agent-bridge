@@ -397,6 +397,28 @@ Keep the host port bound to `127.0.0.1` and place a TLS reverse proxy with
 network controls in front of it for remote access. Never expose the dashboard
 directly to the public internet.
 
+### Streamable HTTP MCP transport
+
+By default `agent-bridge` uses `stdio`. To run a shared MCP server over HTTP
+(for example in Docker on a LAN box), set `AGENT_BRIDGE_TRANSPORT=http`.
+Binding to a non-loopback host requires `AGENT_BRIDGE_MCP_TOKEN`:
+
+```bash
+export AGENT_BRIDGE_MCP_TOKEN="$(openssl rand -hex 32)"
+docker run --rm -p 127.0.0.1:9200:9200 \
+  -e AGENT_BRIDGE_MODE=mcp \
+  -e AGENT_BRIDGE_TRANSPORT=http \
+  -e AGENT_BRIDGE_MCP_HOST=0.0.0.0 \
+  -e AGENT_BRIDGE_MCP_PORT=9200 \
+  -e AGENT_BRIDGE_MCP_TOKEN="$AGENT_BRIDGE_MCP_TOKEN" \
+  -v "$HOME/.config/agent-bridge:/var/lib/agent-bridge/.config/agent-bridge" \
+  ghcr.io/tonpc64/agent-bridge:latest
+```
+
+Connect MCP hosts to `http://127.0.0.1:9200/mcp` with header
+`Authorization: Bearer <AGENT_BRIDGE_MCP_TOKEN>`. Place a TLS reverse proxy in
+front of the endpoint for remote access.
+
 ### Token usage per task
 
 Each task shows the latest token count reported by its agent. Open **view details**
