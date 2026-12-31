@@ -20,6 +20,7 @@ from agent_bridge.activity_store import SQLiteActivityStore
 from agent_bridge.acp_client import AcpTasks
 from agent_bridge.config import ConfigError, set_enabled
 from agent_bridge.dashboard_actions import Change, Prompt, change_agent, editable, playground
+from agent_bridge.redaction import redact_payload, redaction_enabled
 from agent_bridge.registry import AgentRegistry, resolved_agent_summary
 
 _PACKAGE_DIST_DIR = Path(__file__).resolve().parent / "dashboard_dist"
@@ -105,8 +106,10 @@ def build_dashboard_app(
     dist_dir: Path | None = None,
     bearer_token: str | None = None,
     store: SQLiteActivityStore | None = None,
+    redact: bool | None = None,
 ) -> FastAPI:
     dist_dir = dist_dir if dist_dir is not None else DIST_DIR
+    should_redact = redaction_enabled() if redact is None else redact
     acp = AcpTasks(store)
     prompt_log = ActivityLog(store=store) if store else activity
 
@@ -188,7 +191,7 @@ def build_dashboard_app(
 
     @app.get("/api/acp/sessions")
     def sessions():
-        return {"sessions": store.controls() if bearer_token and store else []}
+        return maybe_redact({"sessions": store.controls() if bearer_token and store else []})
 
     @app.post("/api/acp/sessions/{request_id}")
     async def decide(request_id: str, request: Request):
@@ -266,15 +269,18 @@ def build_dashboard_app(
             raise HTTPException(409, "Could not update the registry.") from None
         return JSONResponse(await agent_snapshot())
 
+    def maybe_redact(snapshot: dict) -> dict:
+        return redact_payload(snapshot) if should_redact else snapshot
+
     async def agent_snapshot() -> dict:
-        return {
+        return maybe_redact({
             "agents": [
                 resolved_agent_summary(item) for item in await registry.resolve_all(refresh=False)
             ]
-        }
+        })
 
     async def task_snapshot() -> dict:
-        return {"tasks": [entry.to_dict() for entry in await activity.list()]}
+        return maybe_redact({"tasks": [entry.to_dict() for entry in await activity.list()]})
 
     def stream(event: str, subscribe, unsubscribe, initial_snapshot):
         async def events():
@@ -282,7 +288,7 @@ def build_dashboard_app(
             try:
                 yield encode_sse(event, await initial_snapshot())
                 while True:
-                    yield encode_sse(event, await _wait_for_next(subscriber))
+                    yield encode_sse(event, maybe_redact(await _wait_for_next(subscriber)))
             finally:
                 unsubscribe(subscriber)
 

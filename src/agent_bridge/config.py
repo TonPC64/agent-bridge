@@ -10,6 +10,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from agent_bridge.redaction import interpolate_env
+
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "agent-bridge" / "agents.json"
 LOCAL_CONFIG_NAME = ".agent-bridge.json"
 ENV_VAR = "AGENT_BRIDGE_CONFIG"
@@ -164,10 +166,20 @@ def parse_registry(path: Path, raw: dict) -> Registry:
         elif "command" in spec:
             raise ConfigError(f'Agent "{name}" can only specify command with acp://custom')
 
+        resolved_headers: dict[str, str] = {}
+        for k, v in headers.items():
+            try:
+                resolved_headers[str(k)] = interpolate_env(str(v))
+            except KeyError as exc:
+                var_name = exc.args[0]
+                raise ConfigError(
+                    f'Agent "{name}" header "{k}" references unset environment variable "{var_name}"'
+                ) from None
+
         agents[name] = AgentEntry(
             name=name,
             url=url.rstrip("/"),
-            headers={str(k): str(v) for k, v in headers.items()},
+            headers=resolved_headers,
             instructions_file=spec.get("instructions_file") or None,
             enabled=spec.get("enabled", True) is not False,
             provider=(spec.get("provider") or "").strip() or None,
