@@ -95,8 +95,10 @@ export function SessionControls() {
           {pending || sending === id ? <span role="status">Sending…</span> : <>
             {review && <>
               <button className="allow" onClick={() => decide(id, "allow_once")}>Allow once</button>
+              <button onClick={() => decide(id, "allow_read_10m")}>Allow read (10m)</button>
               <button onClick={() => decide(id, "reject_once")}>Reject once</button>
             </>}
+            <button onClick={() => decide(id, "revoke_grants")}>Revoke grants</button>
             <button onClick={() => decide(id, "close")}>Close session</button>
           </>}
         </fieldset>

@@ -35,7 +35,13 @@ it("updates the open timeline as steps arrive", () => {
   expect(screen.getByLabelText("Execution timeline")).toHaveTextContent("Running checks");
 });
 
-it.each([["Allow once", "allow_once"], ["Reject once", "reject_once"], ["Close session", "close"]])(
+it.each([
+  ["Allow once", "allow_once"],
+  ["Allow read (10m)", "allow_read_10m"],
+  ["Reject once", "reject_once"],
+  ["Revoke grants", "revoke_grants"],
+  ["Close session", "close"],
+])(
   "submits %s against a specific request and handles stale decisions", async (name, decision) => {
     const session = { request_id: "one", task_id: "task", state: "input_required", agent: "local", title: "Read docs" };
     const fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
