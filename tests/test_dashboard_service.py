@@ -47,13 +47,21 @@ def test_dashboard_binds_loopback_by_default():
     assert DEFAULT_DASHBOARD_HOST == "127.0.0.1"
 
 
-@pytest.mark.parametrize("host,token", [("0.0.0.0", "test-token"), ("127.0.0.1", "")])
-def test_local_dashboard_requires_loopback_and_token(monkeypatch, host, token):
+@pytest.mark.parametrize(
+    "host,token,origins,match",
+    [
+        ("0.0.0.0", "test-token", "https://bridge.localhost", "loopback bind"),
+        ("127.0.0.1", "", "https://bridge.localhost", "loopback bind"),
+        ("127.0.0.1", "test-token", "http://127.0.0.1:9100", "Invalid local dashboard origin"),
+        ("127.0.0.1", "test-token", "https://example.org", "Invalid local dashboard origin"),
+    ],
+)
+def test_local_dashboard_requires_loopback_token_and_valid_origins(monkeypatch, host, token, origins, match):
     monkeypatch.setattr(dashboard_service, "load_registry", lambda _: Registry(path=None, agents={}))
-    monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD_LOCAL_ORIGINS", "https://bridge.localhost")
+    monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD_LOCAL_ORIGINS", origins)
     monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD_TOKEN", token)
     monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD_HOST", host)
-    with pytest.raises(SystemExit, match="loopback bind"):
+    with pytest.raises(SystemExit, match=match):
         dashboard_service.main()
 
 
