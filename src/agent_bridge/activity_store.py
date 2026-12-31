@@ -121,13 +121,13 @@ class SQLiteActivityStore:
             """, (time.time(),))]
 
     def decide(self, request_id: str, decision: str) -> bool:
-        if decision not in {"allow_once", "reject_once", "close"}:
+        if decision not in {"allow_once", "allow_read_10m", "reject_once", "revoke_grants", "close"}:
             return False
         with self._connect() as db:
             return db.execute("""
                 UPDATE acp_controls SET decision=?
                 WHERE request_id=? AND expires > ? AND decision IS NULL
-                  AND (?='close' OR state='input_required')
+                  AND (? IN ('close', 'revoke_grants') OR state='input_required')
             """, (decision, request_id, time.time(), decision)).rowcount == 1
 
     def decision(self, request_id: str) -> str | None:

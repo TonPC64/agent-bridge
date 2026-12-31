@@ -44,6 +44,7 @@ class AgentEntry:
     command: tuple[str, ...] = field(default=(), repr=False)
     description: str | None = None
     role_instructions: str | None = field(default=None, repr=False)
+    permission_allowlist: tuple[str, ...] = ()
 
     @property
     def is_acp(self) -> bool:
@@ -176,6 +177,14 @@ def parse_registry(path: Path, raw: dict) -> Registry:
                     f'Agent "{name}" header "{k}" references unset environment variable "{var_name}"'
                 ) from None
 
+        allowlist = spec.get("permission_allowlist", [])
+        if not isinstance(allowlist, list) or not all(
+            isinstance(item, str) and item.strip() for item in allowlist
+        ):
+            raise ConfigError(f'Agent "{name}" permission_allowlist must be a list of nonempty strings')
+        if allowlist and not url.startswith("acp://"):
+            raise ConfigError(f'Agent "{name}" can only specify permission_allowlist with acp:// agents')
+
         agents[name] = AgentEntry(
             name=name,
             url=url.rstrip("/"),
@@ -190,6 +199,7 @@ def parse_registry(path: Path, raw: dict) -> Registry:
             command=command,
             description=description,
             role_instructions=role,
+            permission_allowlist=tuple(item.strip() for item in allowlist),
         )
 
     return Registry(path=path, agents=agents)

@@ -17,6 +17,7 @@ from a2a.types import AgentCard, AgentSkill
 from agent_bridge.activity_store import SQLiteActivityStore
 from agent_bridge.client import A2AResult
 from agent_bridge.config import MAX_INSTRUCTIONS_CHARS, AgentEntry, read_instructions
+from agent_bridge.permissions import DEFAULT_READ_GRANT_TTL_S, SessionPermissionStore, is_safe_read_only
 from agent_bridge.usage import token_usage
 
 COMMANDS = {
@@ -94,6 +95,7 @@ class Session:
         self.pending = asyncio.Event()
         self.permission: asyncio.Future[str] | None = None
         self.permission_title = ""
+        self.grants = SessionPermissionStore()
         self.dashboard_controls = False
         self.connection = None
         self.session_id = None
@@ -160,14 +162,17 @@ class Session:
         from acp import schema
 
         outcome = schema.DeniedOutcome()
+        allow_option = next((o for o in options if o.kind == "allow_once"), None)
         if (self.connection is not None and session_id == self.session_id
-                and self.permission is None and tool_call.title
-                and any(o.kind == "allow_once" for o in options)):
+                and self.permission is None and tool_call.title and allow_option):
+            if self.grants.is_allowed(tool_call.title, self.entry.permission_allowlist):
+                await self.publish("working", f"Auto-approved read-only action: {tool_call.title}", "permission")
+                return schema.RequestPermissionResponse(outcome=schema.AllowedOutcome(option_id=allow_option.option_id))
             self.permission_title = tool_call.title
             self.permission = asyncio.get_running_loop().create_future()
             try:
                 hint = ("Review on the authenticated dashboard." if self.dashboard_controls
-                        else "Ask the user. Reply allow_once or reject_once.")
+                        else "Ask the user. Reply allow_once, allow_read_10m (read-only), or reject_once.")
                 await self.publish("input_required", f"{tool_call.title}\n{hint}")
                 decision = await self.permission
                 option = next((o for o in options if o.kind == decision), None)
@@ -287,11 +292,27 @@ class AcpTasks:
                     if decision == "close":
                         await session.close()
                         return
-                    if (decision in {"allow_once", "reject_once"} and session.permission
+                    if decision == "revoke_grants":
+                        session.grants.revoke_all()
+                        if session.permission and not session.permission.done() and session.result.state == "input_required":
+                            await session.publish("input_required", session.result.text, "permission")
+                        else:
+                            await session.publish("completed" if session.idle else "working", "Revoked active session grants", "permission")
+                        previous = None
+                    elif (decision in {"allow_once", "allow_read_10m", "reject_once"} and session.permission
                             and not session.permission.done() and session.result.state == "input_required"):
+                        resolved = decision
+                        label = decision
+                        if decision == "allow_read_10m":
+                            if is_safe_read_only(session.permission_title):
+                                session.grants.grant_read_only(DEFAULT_READ_GRANT_TTL_S)
+                                resolved = "allow_once"
+                            else:
+                                resolved = "reject_once"
+                                label = f"{decision} (rejected: not read-only)"
                         session.ready.clear()
-                        session.permission.set_result(decision)
-                        await session.publish("working", f"Dashboard decision: {decision}", "permission")
+                        session.permission.set_result(resolved)
+                        await session.publish("working", f"Dashboard decision: {label}", "permission")
                 await asyncio.sleep(0.5)
         finally:
             with suppress(sqlite3.Error):
@@ -327,10 +348,16 @@ class AcpTasks:
             if not session or session.entry != entry or (context_id and context_id != result.context_id):
                 raise ValueError("ACP session mismatch")
             if (session.result is not result or not session.permission or session.permission.done()
-                    or message not in {"allow_once", "reject_once"}):
-                raise ValueError("Use task_id only for a pending allow_once or reject_once decision")
+                    or message not in {"allow_once", "allow_read_10m", "reject_once"}):
+                raise ValueError("Use task_id only for a pending allow_once, allow_read_10m, or reject_once decision")
+            resolved = message
+            if message == "allow_read_10m":
+                if not is_safe_read_only(session.permission_title):
+                    raise ValueError("allow_read_10m is only allowed for safe read-only actions")
+                session.grants.grant_read_only(DEFAULT_READ_GRANT_TTL_S)
+                resolved = "allow_once"
             session.ready.clear()
-            session.permission.set_result(message)
+            session.permission.set_result(resolved)
             await session.publish("working", f"Permission decision: {message}", "permission")
         else:
             if context_id:
