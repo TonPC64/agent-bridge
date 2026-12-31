@@ -366,8 +366,8 @@ It listens only on `127.0.0.1:9100` by default. Open
 
 ### Run the dashboard with Docker
 
-The container image uses a multi-stage **Alpine** build (`node:24-alpine` for the
-dashboard bundle, `python:3.12-alpine` non-root runtime) and publishes multi-arch
+The container image uses a pure multi-stage **Alpine** build (`node:24-alpine` for
+the dashboard bundle, `alpine:latest` non-root Python runtime) and publishes multi-arch
 images (`linux/amd64`, `linux/arm64`) to GitHub Container Registry on `main` and
 `v*` releases as `ghcr.io/tonpc64/agent-bridge:latest`.
 
