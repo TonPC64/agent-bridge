@@ -150,3 +150,43 @@ def test_activity_updated_at_index_exists(tmp_path):
     with store._connect() as connection:
         indexes = {row[1] for row in connection.execute("PRAGMA index_list(activity)")}
     assert "idx_activity_updated_at" in indexes
+
+
+def test_persists_and_closes_acp_sessions(tmp_path):
+    path = tmp_path / "activity.sqlite3"
+    store = SQLiteActivityStore(path)
+    store.save_session(
+        context_id="ctx-1",
+        agent="codex_local",
+        cwd="/tmp/repo",
+        last_state="idle",
+        last_task_id="task-1",
+        summary="Reviewed diff",
+        live=True,
+    )
+    # A new store instance simulates restart recovery.
+    reloaded = SQLiteActivityStore(path)
+    sessions = reloaded.list_sessions()
+    assert len(sessions) == 1
+    assert sessions[0]["context_id"] == "ctx-1"
+    assert sessions[0]["agent"] == "codex_local"
+    assert sessions[0]["cwd"] == "/tmp/repo"
+    assert sessions[0]["live"] == 1
+    assert sessions[0]["summary"] == "Reviewed diff"
+
+    # Empty summary update must preserve previous summary.
+    reloaded.save_session(
+        context_id="ctx-1",
+        agent="codex_local",
+        cwd="/tmp/repo",
+        last_state="working",
+        last_task_id="task-2",
+        summary="",
+        live=True,
+    )
+    assert reloaded.list_sessions()[0]["summary"] == "Reviewed diff"
+
+    reloaded.mark_session_closed("ctx-1", "completed")
+    after = reloaded.list_sessions()[0]
+    assert after["live"] == 0
+    assert after["last_state"] == "completed"

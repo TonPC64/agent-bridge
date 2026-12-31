@@ -193,6 +193,10 @@ def build_dashboard_app(
     def sessions():
         return maybe_redact({"sessions": store.controls() if bearer_token and store else []})
 
+    @app.get("/api/acp/sessions/history")
+    def session_history():
+        return {"history": store.list_sessions() if bearer_token and store else []}
+
     @app.post("/api/acp/sessions/{request_id}")
     async def decide(request_id: str, request: Request):
         if not bearer_token or not store or request.headers.get("x-acp-control") != "1":
