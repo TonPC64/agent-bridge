@@ -5,11 +5,11 @@ import pytest
 from a2a.types import AgentCard
 from fastapi.testclient import TestClient
 
-from mcp_a2a_bridge import acp_client, client
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.config import load_registry
-from mcp_a2a_bridge.dashboard import build_dashboard_app
-from mcp_a2a_bridge.registry import AgentRegistry
+from agent_bridge import acp_client, client
+from agent_bridge.activity import ActivityLog
+from agent_bridge.config import load_registry
+from agent_bridge.dashboard import build_dashboard_app
+from agent_bridge.registry import AgentRegistry
 from tests.test_acp import AGENT
 
 EDIT = "/api/manage/agent"
@@ -21,7 +21,7 @@ REMOTE = {"name": "echo", "url": "https://example.org"}
 @pytest.fixture
 def path(tmp_path, monkeypatch):
     path = tmp_path / "agents.json"
-    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    monkeypatch.setenv("AGENT_BRIDGE_CONFIG", str(path))
     return path
 
 
@@ -80,8 +80,8 @@ def test_edit_preserves_private_fields_and_requires_explicit_current_removal(api
 
 def test_acp_role_and_file_fallback(api, path, monkeypatch):
     pytest.importorskip("acp")
-    monkeypatch.setenv("A2A_BRIDGE_DASHBOARD_TOKEN", "test")
-    script = "import os\nassert not os.getenv('A2A_BRIDGE_DASHBOARD_TOKEN')\n" + AGENT
+    monkeypatch.setenv("AGENT_BRIDGE_DASHBOARD_TOKEN", "test")
+    script = "import os\nassert not os.getenv('AGENT_BRIDGE_DASHBOARD_TOKEN')\n" + AGENT
     monkeypatch.setitem(acp_client.COMMANDS, "acp://copilot", (sys.executable, "-u", "-c", script))
     role = path.with_name("role.md")
     role.write_text("Original")

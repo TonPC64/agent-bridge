@@ -14,10 +14,10 @@ from pathlib import Path
 
 from a2a.types import AgentCard, AgentSkill
 
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
-from mcp_a2a_bridge.client import A2AResult
-from mcp_a2a_bridge.config import MAX_INSTRUCTIONS_CHARS, AgentEntry, read_instructions
-from mcp_a2a_bridge.usage import token_usage
+from agent_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.client import A2AResult
+from agent_bridge.config import MAX_INSTRUCTIONS_CHARS, AgentEntry, read_instructions
+from agent_bridge.usage import token_usage
 
 COMMANDS = {
     "acp://codex": ("codex-acp",),

@@ -8,13 +8,13 @@ from a2a.types import AgentCard
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
-from mcp_a2a_bridge.activity_writer import ActivityWriter
-from mcp_a2a_bridge.config import AgentEntry, Registry
-from mcp_a2a_bridge.dashboard import build_dashboard_app
-from mcp_a2a_bridge.dashboard_service import build_poll_task
-from mcp_a2a_bridge.registry import AgentRegistry
+from agent_bridge.activity import ActivityLog
+from agent_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.activity_writer import ActivityWriter
+from agent_bridge.config import AgentEntry, Registry
+from agent_bridge.dashboard import build_dashboard_app
+from agent_bridge.dashboard_service import build_poll_task
+from agent_bridge.registry import AgentRegistry
 
 
 def fake_registry(**agents):

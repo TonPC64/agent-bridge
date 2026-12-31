@@ -1,11 +1,11 @@
 import json
 
-from mcp_a2a_bridge.agent_gate import disabled_reason
+from agent_bridge.agent_gate import disabled_reason
 
 
 def test_disabled_reason(tmp_path, monkeypatch):
     cfg = tmp_path / "agents.json"
-    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(cfg))
+    monkeypatch.setenv("AGENT_BRIDGE_CONFIG", str(cfg))
     cfg.write_text(json.dumps({"agents": {
         "on": {"url": "http://x:1"},
         "off": {"url": "http://x:2", "enabled": False},

@@ -5,13 +5,13 @@ from fastapi.testclient import TestClient
 
 import run_copilot_main_dev as executor_mod
 from run_copilot_main_dev import CopilotExecutor, CopilotResult
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
-from mcp_a2a_bridge.activity_writer import ActivityWriter
-from mcp_a2a_bridge.config import Registry
-from mcp_a2a_bridge.dashboard import build_dashboard_app
-from mcp_a2a_bridge.dashboard_service import build_poll_task
-from mcp_a2a_bridge.registry import AgentRegistry
+from agent_bridge.activity import ActivityLog
+from agent_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.activity_writer import ActivityWriter
+from agent_bridge.config import Registry
+from agent_bridge.dashboard import build_dashboard_app
+from agent_bridge.dashboard_service import build_poll_task
+from agent_bridge.registry import AgentRegistry
 
 
 class Queue:

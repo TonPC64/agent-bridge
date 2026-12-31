@@ -14,7 +14,7 @@
   <dict>
     <key>HOME</key><string>__HOME__</string>
     <key>PATH</key><string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
-    <key>A2A_BRIDGE_DASHBOARD</key><string>1</string>
+    <key>AGENT_BRIDGE_DASHBOARD</key><string>1</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>

@@ -31,13 +31,13 @@ in the 24.x series. The PyPI package includes the built dashboard.
 ### Install from PyPI
 
 Use `agent-bridge-mcp` for new installs. The previous package,
-[`a2a-mcp-bridge`](https://pypi.org/project/a2a-mcp-bridge/), is deprecated.
+[`agent-bridge`](https://pypi.org/project/agent-bridge/), is deprecated.
 Existing installations keep working. To switch, remove the old package from the target environment
 before installing `agent-bridge-mcp` with the same extras. Both packages provide
 the same Python module and command paths.
 
 The new package includes `agent-bridge` and `agent-bridge-dashboard` and
-keeps the `a2a-mcp-bridge` and `mcp-a2a-bridge` commands and their
+keeps the `agent-bridge` and `agent-bridge` commands and their
 `-dashboard` variants for existing configurations.
 
 ```bash
@@ -84,7 +84,7 @@ clone; do not copy another user's path.
 
 ### Configure A2A agents
 
-Create `.a2a-agents.json` in the repository root:
+Create `.agent-bridge.json` in the repository root:
 
 ```json
 {
@@ -107,12 +107,12 @@ permissions where appropriate.
 
 The registry location is resolved in this order:
 
-1. `A2A_BRIDGE_CONFIG`
-2. `.a2a-agents.json` in the bridge process's current directory
-3. `~/.config/a2a-bridge/agents.json`
+1. `AGENT_BRIDGE_CONFIG`
+2. `.agent-bridge.json` in the bridge process's current directory
+3. `~/.config/agent-bridge/agents.json`
 
 For a host that starts the MCP command outside the repository, set
-`A2A_BRIDGE_CONFIG` to an absolute path in that host's MCP environment. You
+`AGENT_BRIDGE_CONFIG` to an absolute path in that host's MCP environment. You
 can also add a verified agent at runtime with `a2a_add_agent` (see [Adding a new agent](docs/adding-an-agent.md)); by default it
 writes to the resolved registry file.
 
@@ -135,7 +135,7 @@ npm install -g @agentclientprotocol/codex-acp
 npm install -g @agentclientprotocol/claude-agent-acp
 ```
 
-Add entries to `~/.config/a2a-bridge/agents.json` or set `A2A_BRIDGE_CONFIG`
+Add entries to `~/.config/agent-bridge/agents.json` or set `AGENT_BRIDGE_CONFIG`
 to a trusted registry in both the bridge and dashboard environments. Replace
 `~/projects/example` with the project directory. Keep existing HTTP agents
 in the same `agents` object.
@@ -176,8 +176,8 @@ Both sources are visible to dashboard and MCP users. Keep secrets out.
 Set `description` for the agent card. Each `capabilities` entry appears as
 a skill and opts the agent into routing for that capability and project.
 To give the reviewer above a prompt, create a trusted UTF-8 file such as
-`~/.config/a2a-bridge/roles/reviewer.md` and add
-`"instructions_file": "~/.config/a2a-bridge/roles/reviewer.md"` to its entry.
+`~/.config/agent-bridge/roles/reviewer.md` and add
+`"instructions_file": "~/.config/agent-bridge/roles/reviewer.md"` to its entry.
 For example, the file could contain “Review the diff for regressions. Cite
 the affected file and line for each finding.”
 
@@ -207,8 +207,8 @@ enforce tool permissions. HTTP agents keep their display-only behavior.
 
 ### Review ACP permissions on the dashboard
 
-Set a strong `A2A_BRIDGE_DASHBOARD_TOKEN` on the **dashboard** and enable
-`A2A_BRIDGE_DASHBOARD=1` and `A2A_BRIDGE_ACP_CONTROLS=1` on the **bridge**.
+Set a strong `AGENT_BRIDGE_DASHBOARD_TOKEN` on the **dashboard** and enable
+`AGENT_BRIDGE_DASHBOARD=1` and `AGENT_BRIDGE_ACP_CONTROLS=1` on the **bridge**.
 Restart both using the same private activity database. Keep the dashboard
 on loopback or use TLS and restricted network access. Anyone with the token
 or write access to this database can authorize actions. Only share these
@@ -343,7 +343,7 @@ machine. Health checks run every minute while the directory is open.
 **Check health** measures A2A card fetch time or validates a local ACP
 adapter and workspace. Disabled agents are skipped.
 
-Set `A2A_BRIDGE_DASHBOARD_TOKEN` before starting the dashboard to unlock
+Set `AGENT_BRIDGE_DASHBOARD_TOKEN` before starting the dashboard to unlock
 **Add agent**, **Edit agent**, removal and **Playground**. Anyone with the
 token can change the registry and run agents with your account's permissions.
 Use trusted workspaces and connections only. The playground sends real
@@ -381,7 +381,7 @@ to the task or its response message, for example
 If the agent omits the total, the bridge adds input and output when both are
 available. Repeated updates replace the previous count for that task. On an
 existing installation, rebuild the dashboard and restart the dashboard,
-bridge, and updated agents. Keep `A2A_BRIDGE_DASHBOARD=1` enabled on the bridge.
+bridge, and updated agents. Keep `AGENT_BRIDGE_DASHBOARD=1` enabled on the bridge.
 
 **Usage and cost** groups recent tasks by handling agent, project or local
 creation day within the selected period and agent filter. Success is the
@@ -420,25 +420,25 @@ dashboard. Add this environment variable to the MCP server configuration (or
 when launching it manually):
 
 ```bash
-A2A_BRIDGE_DASHBOARD=1 uv run --directory /absolute/path/to/agent-bridge agent-bridge
+AGENT_BRIDGE_DASHBOARD=1 uv run --directory /absolute/path/to/agent-bridge agent-bridge
 ```
 
 Bridge processes without that flag keep activity in memory and do not appear
 in the shared dashboard. The dashboard can start before or after them.
-Each MCP host (Claude, Hermes, Codex) can set `A2A_BRIDGE_CLIENT_NAME` to its own name.
+Each MCP host (Claude, Hermes, Codex) can set `AGENT_BRIDGE_CLIENT_NAME` to its own name.
 
 | Environment variable | Default | Purpose |
 |---|---|---|
-| `A2A_BRIDGE_CONFIG` | — | Absolute path to the agents JSON registry |
-| `A2A_BRIDGE_DASHBOARD` | unset (off) | Set to `1` to persist this bridge process's activity |
-| `A2A_BRIDGE_ACP_CONTROLS` | unset (off) | Set to `1` on the bridge for authenticated dashboard session controls |
-| `A2A_BRIDGE_ACTIVITY_DB` | `~/.config/a2a-bridge/activity.sqlite3` | Shared SQLite activity database |
-| `A2A_BRIDGE_ACTIVITY_SOURCE` | `remote` | Source label for activity written by compatible processes |
-| `A2A_BRIDGE_CLIENT_NAME` | `mcp-a2a-bridge` | Label this bridge sends as X-A2A-Source and records as the source of its own activity. |
-| `A2A_BRIDGE_DASHBOARD_HOST` | `127.0.0.1` | Dashboard bind address |
-| `A2A_BRIDGE_DASHBOARD_PORT` | `9100` | Dashboard port |
-| `A2A_BRIDGE_DASHBOARD_TOKEN` | unset (off) | Optional bearer token that protects the dashboard and API |
-| `A2A_BRIDGE_HERMES_AUDIT` | unset | Read-only override for Hermes' `a2a_audit.jsonl` |
+| `AGENT_BRIDGE_CONFIG` | — | Absolute path to the agents JSON registry |
+| `AGENT_BRIDGE_DASHBOARD` | unset (off) | Set to `1` to persist this bridge process's activity |
+| `AGENT_BRIDGE_ACP_CONTROLS` | unset (off) | Set to `1` on the bridge for authenticated dashboard session controls |
+| `AGENT_BRIDGE_ACTIVITY_DB` | `~/.config/agent-bridge/activity.sqlite3` | Shared SQLite activity database |
+| `AGENT_BRIDGE_ACTIVITY_SOURCE` | `remote` | Source label for activity written by compatible processes |
+| `AGENT_BRIDGE_CLIENT_NAME` | `agent-bridge` | Label this bridge sends as X-A2A-Source and records as the source of its own activity. |
+| `AGENT_BRIDGE_DASHBOARD_HOST` | `127.0.0.1` | Dashboard bind address |
+| `AGENT_BRIDGE_DASHBOARD_PORT` | `9100` | Dashboard port |
+| `AGENT_BRIDGE_DASHBOARD_TOKEN` | unset (off) | Optional bearer token that protects the dashboard and API |
+| `AGENT_BRIDGE_HERMES_AUDIT` | unset | Read-only override for Hermes' `a2a_audit.jsonl` |
 | `HERMES_HOME` | unset | Used to find `$HERMES_HOME/a2a_audit.jsonl` when no override is set |
 
 ### LAN deployment
@@ -451,8 +451,8 @@ For protected LAN access, set a strong token and put the service behind a
 TLS-terminating reverse proxy with its own network access controls:
 
 ```bash
-export A2A_BRIDGE_DASHBOARD_HOST=0.0.0.0
-export A2A_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)"
+export AGENT_BRIDGE_DASHBOARD_HOST=0.0.0.0
+export AGENT_BRIDGE_DASHBOARD_TOKEN="$(openssl rand -hex 32)"
 uv run agent-bridge-dashboard
 ```
 
@@ -464,7 +464,7 @@ logs the token. A token authenticates access but does not encrypt traffic, so
 do not use the direct HTTP LAN endpoint across untrusted networks; use HTTPS
 at the reverse proxy.
 
-For macOS, the `launchd/com.example.a2a-bridge-dashboard.plist` template can
+For macOS, the `launchd/com.example.agent-bridge-dashboard.plist` template can
 run the dashboard at login. Replace its `__REPO__` and `__HOME__` placeholders
 before installing it as a LaunchAgent.
 
@@ -495,7 +495,7 @@ Its incoming activity can use the same opt-in shared SQLite store and is
 shown with source and destination fields in the dashboard.
 
 The dashboard can also read Hermes' native audit file without modifying
-Hermes. It checks `A2A_BRIDGE_HERMES_AUDIT`, then
+Hermes. It checks `AGENT_BRIDGE_HERMES_AUDIT`, then
 `$HERMES_HOME/a2a_audit.jsonl`, then `~/.hermes/a2a_audit.jsonl`.
 
 ## Development and tests

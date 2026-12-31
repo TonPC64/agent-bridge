@@ -1,7 +1,7 @@
 """Standalone dashboard process: one long-lived service showing live task
-activity from every mcp-a2a-bridge process on the machine.
+activity from every agent-bridge process on the machine.
 
-Run via the ``mcp-a2a-bridge-dashboard`` console script. Independent of any
+Run via the ``agent-bridge-dashboard`` console script. Independent of any
 bridge process -- it can be started before or after any bridge, and stays up
 across bridge restarts.
 """
@@ -18,16 +18,16 @@ from typing import Protocol
 
 import uvicorn
 
-from mcp_a2a_bridge.activity import ActivityLog, TaskActivity
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore, resolve_activity_db_path
-from mcp_a2a_bridge.config import ConfigError, load_registry, resolve_config_path
-from mcp_a2a_bridge.dashboard import build_dashboard_app
-from mcp_a2a_bridge.hermes_audit import (
+from agent_bridge.activity import ActivityLog, TaskActivity
+from agent_bridge.activity_store import SQLiteActivityStore, resolve_activity_db_path
+from agent_bridge.config import ConfigError, load_registry, resolve_config_path
+from agent_bridge.dashboard import build_dashboard_app
+from agent_bridge.hermes_audit import (
     list_hermes_audit_entries,
     merge_task_activity,
     resolve_hermes_audit_path,
 )
-from mcp_a2a_bridge.registry import AgentRegistry
+from agent_bridge.registry import AgentRegistry
 
 DEFAULT_DASHBOARD_HOST = "127.0.0.1"
 DEFAULT_DASHBOARD_PORT = 9100
@@ -110,7 +110,7 @@ def build_poll_task(
                         "source",
                         row["agent"]
                         if row["kind"] == "a2a_receive"
-                        else "hermes" if row["kind"] == "a2a_call" else "mcp-a2a-bridge",
+                        else "hermes" if row["kind"] == "a2a_call" else "agent-bridge",
                     ),
                     destination=row.get(
                         "destination", "hermes" if row["kind"] == "a2a_receive" else row["agent"]
@@ -121,7 +121,7 @@ def build_poll_task(
             await activity.replace_all(entries)
         except Exception:  # noqa: BLE001 - must never crash the poll loop; retried next tick
             print(
-                "mcp-a2a-bridge-dashboard: poll failed, will retry next tick:\n"
+                "agent-bridge-dashboard: poll failed, will retry next tick:\n"
                 + traceback.format_exc(),
                 file=sys.stderr,
             )
@@ -156,12 +156,12 @@ def main() -> None:
     try:
         registry = AgentRegistry(load_registry(config_path))
     except ConfigError as exc:
-        print(f"mcp-a2a-bridge-dashboard: {exc}", file=sys.stderr)
+        print(f"agent-bridge-dashboard: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
-    host = os.environ.get("A2A_BRIDGE_DASHBOARD_HOST", DEFAULT_DASHBOARD_HOST)
-    port = int(os.environ.get("A2A_BRIDGE_DASHBOARD_PORT", DEFAULT_DASHBOARD_PORT))
-    bearer_token = os.environ.get("A2A_BRIDGE_DASHBOARD_TOKEN", "").strip() or None
+    host = os.environ.get("AGENT_BRIDGE_DASHBOARD_HOST", DEFAULT_DASHBOARD_HOST)
+    port = int(os.environ.get("AGENT_BRIDGE_DASHBOARD_PORT", DEFAULT_DASHBOARD_PORT))
+    bearer_token = os.environ.get("AGENT_BRIDGE_DASHBOARD_TOKEN", "").strip() or None
 
     store = SQLiteActivityStore(resolve_activity_db_path())
     activity = ActivityLog()

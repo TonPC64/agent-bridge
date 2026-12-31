@@ -1,6 +1,6 @@
 ---
 name: a2a-delegate
-description: Auto-select between built-in subagents and agent-bridge (local ACP or remote A2A) delegation, then discover connected agents and run tasks through the a2a-mcp-bridge MCP server.
+description: Auto-select between built-in subagents and agent-bridge (local ACP or remote A2A) delegation, then discover connected agents and run tasks through the agent-bridge MCP server.
 version: 0.2.0
 author: TonPC64
 license: MIT
@@ -13,7 +13,7 @@ metadata:
 
 # A2A Delegate Skill
 
-Use this workflow to decide whether a task belongs on a **built-in subagent** or on **agent-bridge** (local ACP / remote A2A via the `a2a-mcp-bridge` MCP server), and then delegate it safely.
+Use this workflow to decide whether a task belongs on a **built-in subagent** or on **agent-bridge** (local ACP / remote A2A via the `agent-bridge` MCP server), and then delegate it safely.
 
 ## Auto-Select: Built-in Subagent vs. agent-bridge
 
@@ -25,7 +25,7 @@ Evaluate the task before dispatching. Default to **built-in subagents** for smal
 | Multi-vendor / multi-model diversity (e.g., second-opinion review from another model family) | **agent-bridge** (ACP or A2A) | Avoids single-vendor blind spots by pairing CLIs like Claude Code, Codex, Copilot, and Antigravity |
 | Reuse existing CLI auth & subscriptions (`agy`, `copilot`, `codex-acp`, `claude-agent-acp`) | **agent-bridge** (local ACP) | Runs under already signed-in local accounts without duplicate API keys |
 | Remote, cloud, or cross-machine specialized agent | **agent-bridge** (remote A2A) | Built-in subagents cannot reach agents outside the current terminal |
-| Reusable custom role (`instructions_file`) shared across MCP hosts | **agent-bridge** | Defined once in `~/.config/a2a-bridge/agents.json` and callable from any MCP host |
+| Reusable custom role (`instructions_file`) shared across MCP hosts | **agent-bridge** | Defined once in `~/.config/agent-bridge/agents.json` and callable from any MCP host |
 | Centralized observability & explicit permission gating | **agent-bridge** + dashboard | Tracks plans, tool calls, token usage, and `input_required` approvals in one web UI |
 | Unbiased, clean context isolation | **agent-bridge** | External agents start with a fresh context window free of parent conversation history |
 

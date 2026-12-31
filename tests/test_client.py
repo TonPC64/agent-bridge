@@ -17,7 +17,7 @@ from a2a.types import (
 from google.protobuf.json_format import ParseDict
 from google.protobuf.struct_pb2 import Value
 
-from mcp_a2a_bridge.client import (
+from agent_bridge.client import (
     A2AResult,
     BLOCKING_STATES,
     TERMINAL_STATES,
@@ -28,19 +28,19 @@ from mcp_a2a_bridge.client import (
     state_name,
     summarize_part,
 )
-from mcp_a2a_bridge.config import AgentEntry
+from agent_bridge.config import AgentEntry
 
 
 async def test_http_client_source_header_and_override(monkeypatch):
-    monkeypatch.setenv("A2A_BRIDGE_CLIENT_NAME", " claude ")
+    monkeypatch.setenv("AGENT_BRIDGE_CLIENT_NAME", " claude ")
     async with _http_client(AgentEntry(name="a", url="http://example.com")) as client:
         assert client.headers["X-A2A-Source"] == "claude"
     entry = AgentEntry(name="a", url="http://example.com", headers={"x-a2a-source": "override"})
     async with _http_client(entry) as client:
         assert client.headers["X-A2A-Source"] == "override"
-    monkeypatch.setenv("A2A_BRIDGE_CLIENT_NAME", " ")
+    monkeypatch.setenv("AGENT_BRIDGE_CLIENT_NAME", " ")
     async with _http_client(AgentEntry(name="a", url="http://example.com")) as client:
-        assert client.headers["X-A2A-Source"] == "mcp-a2a-bridge"
+        assert client.headers["X-A2A-Source"] == "agent-bridge"
 
 
 def test_state_name_strips_prefix_and_lowercases():

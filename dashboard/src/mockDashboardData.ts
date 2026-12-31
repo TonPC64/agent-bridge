@@ -27,9 +27,9 @@ export const mockTasks: TaskActivity[] = Array.from({ length: 28 }, (_, index) =
   const destination = mockAgents[(index + 1) % mockAgents.length].name;
   const offset = index * 137;
   return {
-    id: `mock-task-${String(index + 1).padStart(3, "0")}-a2a-bridge`,
+    id: `mock-task-${String(index + 1).padStart(3, "0")}-agent-bridge`,
     agent,
-    source: index % 3 === 0 ? "mcp-a2a-bridge" : agent,
+    source: index % 3 === 0 ? "agent-bridge" : agent,
     destination,
     kind: kinds[index % kinds.length],
     state: states[index % states.length],

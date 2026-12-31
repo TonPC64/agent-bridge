@@ -11,7 +11,7 @@ from echo_agent import EchoAgent
 
 class CodingAgent(EchoAgent):
     async def prompt(self, session_id, prompt, **kwargs):
-        source = Path("src/mcp_a2a_bridge/config.py")
+        source = Path("src/agent_bridge/config.py")
         title = f"Read {source} and list its Python definitions"
         call_id = uuid4().hex
         await self.client.session_update(

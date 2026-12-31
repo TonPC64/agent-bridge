@@ -27,11 +27,11 @@ Use this workflow when installing or starting this project. Choose MCP-only unle
 2. Create the environment and choose one profile:
    - MCP-only: `uv venv --python 3.11` then `uv pip install -e .`.
    - MCP + dashboard: `uv venv --python 3.11` then `uv pip install -e ".[dashboard]"`.
-3. Configure agents in `.a2a-agents.json` or set `A2A_BRIDGE_CONFIG` to an absolute registry path. Treat headers as secrets and never commit the registry.
+3. Configure agents in `.agent-bridge.json` or set `AGENT_BRIDGE_CONFIG` to an absolute registry path. Treat headers as secrets and never commit the registry.
 4. Register `uv run --directory /absolute/path/to/agent-bridge agent-bridge` with the selected MCP host.
 5. For the dashboard profile, run `npm --prefix dashboard ci`, `npm --prefix dashboard run build`, then `uv run agent-bridge-dashboard`.
-6. Enable activity reporting with `A2A_BRIDGE_DASHBOARD=1` on each bridge process that should appear.
-7. Use loopback by default. For trusted tokenless LAN access, explicitly set `A2A_BRIDGE_DASHBOARD_HOST`; otherwise set `A2A_BRIDGE_DASHBOARD_TOKEN` and put the service behind TLS and network controls.
+6. Enable activity reporting with `AGENT_BRIDGE_DASHBOARD=1` on each bridge process that should appear.
+7. Use loopback by default. For trusted tokenless LAN access, explicitly set `AGENT_BRIDGE_DASHBOARD_HOST`; otherwise set `AGENT_BRIDGE_DASHBOARD_TOKEN` and put the service behind TLS and network controls.
 
 ## Verification
 

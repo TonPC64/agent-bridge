@@ -8,12 +8,12 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from mcp_a2a_bridge import acp_client, client
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.config import (
+from agent_bridge import acp_client, client
+from agent_bridge.activity import ActivityLog
+from agent_bridge.config import (
     MAX_INSTRUCTIONS_CHARS, ConfigError, edit_config, load_registry,
 )
-from mcp_a2a_bridge.registry import AgentDisabledError, AgentRegistry, UnknownAgentError
+from agent_bridge.registry import AgentDisabledError, AgentRegistry, UnknownAgentError
 
 
 class AgentForm(BaseModel):
@@ -100,7 +100,7 @@ def change_agent(path: Path, change: Change) -> None:
             agents[form.name] = spec
     except ConfigError as exc:
         if "trusted registry" in str(exc):
-            raise HTTPException(422, "ACP and routing require a trusted A2A_BRIDGE_CONFIG path.") from None
+            raise HTTPException(422, "ACP and routing require a trusted AGENT_BRIDGE_CONFIG path.") from None
         raise HTTPException(422, "Check the registry, capabilities and both nonnegative rates.") from None
     except (ValueError, OSError, RuntimeError):
         raise HTTPException(422, "Check the connection, registry path and write permissions.") from None

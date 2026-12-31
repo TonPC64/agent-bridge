@@ -6,7 +6,7 @@ or later.
 
 - [Echo](echo_agent.py) returns your text unchanged.
 - [Coding](coding_agent.py) shows a plan and requests permission to read
-  `src/mcp_a2a_bridge/config.py`. If allowed, it parses the file with Python's
+  `src/agent_bridge/config.py`. If allowed, it parses the file with Python's
   AST and streams the names of classes and functions. Every prompt runs the
   same demonstration. It never executes the source or edits files.
 
@@ -19,10 +19,10 @@ task history separate.
 ```sh
 uv sync --locked --inexact --extra acp --extra dashboard
 demo=$(mktemp -d)
-export A2A_BRIDGE_CONFIG="$demo/agents.json"
-export A2A_BRIDGE_ACTIVITY_DB="$demo/activity.sqlite3"
-export A2A_BRIDGE_DASHBOARD=1
-export A2A_BRIDGE_ACP_CONTROLS=0
+export AGENT_BRIDGE_CONFIG="$demo/agents.json"
+export AGENT_BRIDGE_ACTIVITY_DB="$demo/activity.sqlite3"
+export AGENT_BRIDGE_DASHBOARD=1
+export AGENT_BRIDGE_ACP_CONTROLS=0
 .venv/bin/python - <<'PY'
 import json, os, sys
 from pathlib import Path
@@ -32,7 +32,7 @@ for agent in registry["agents"].values():
     agent["cwd"] = str(Path.cwd())
     if "command" in agent:
         agent["command"][0] = sys.executable
-Path(os.environ["A2A_BRIDGE_CONFIG"]).write_text(json.dumps(registry, indent=2))
+Path(os.environ["AGENT_BRIDGE_CONFIG"]).write_text(json.dumps(registry, indent=2))
 PY
 ```
 
@@ -41,7 +41,7 @@ and Node.js 24.15+ for the frontend build.
 
 ```sh
 npm --prefix dashboard ci && npm --prefix dashboard run build
-A2A_BRIDGE_DASHBOARD_HOST=127.0.0.1 A2A_BRIDGE_DASHBOARD_PORT=9110 \
+AGENT_BRIDGE_DASHBOARD_HOST=127.0.0.1 AGENT_BRIDGE_DASHBOARD_PORT=9110 \
   .venv/bin/agent-bridge-dashboard &
 dashboard_pid=$!
 ```
@@ -77,7 +77,7 @@ before enabling them. Those providers can incur charges.
 ## Connect your own agent
 
 Copy the echo entry into your trusted user registry or an explicitly selected
-`A2A_BRIDGE_CONFIG` file. Give it a unique name, set `url` to `acp://custom`,
+`AGENT_BRIDGE_CONFIG` file. Give it a unique name, set `url` to `acp://custom`,
 and replace `command` with an array containing an absolute executable path
 and its arguments. The bridge expands `~` in the executable and `cwd`.
 It passes each remaining argument literally, without shell expansion.

@@ -24,8 +24,8 @@ from a2a.types import (
 )
 from google.protobuf.json_format import MessageToJson
 
-from mcp_a2a_bridge.config import AgentEntry
-from mcp_a2a_bridge.usage import token_usage
+from agent_bridge.config import AgentEntry
+from agent_bridge.usage import token_usage
 
 TERMINAL_STATES = {
     TaskState.TASK_STATE_COMPLETED,
@@ -288,7 +288,7 @@ async def consume_stream(
 
 def _http_client(entry: AgentEntry) -> httpx.AsyncClient:
     headers = httpx.Headers(
-        {"X-A2A-Source": os.environ.get("A2A_BRIDGE_CLIENT_NAME", "mcp-a2a-bridge").strip() or "mcp-a2a-bridge"}
+        {"X-A2A-Source": os.environ.get("AGENT_BRIDGE_CLIENT_NAME", "agent-bridge").strip() or "agent-bridge"}
     )
     headers.update(entry.headers)
     return httpx.AsyncClient(headers=headers, timeout=None)

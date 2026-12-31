@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from mcp_a2a_bridge.config import load_registry, resolve_config_path
+from agent_bridge.config import load_registry, resolve_config_path
 
 
 def disabled_reason(name: str) -> str | None:

@@ -1,7 +1,7 @@
 import time
 import sqlite3
 
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.activity_store import SQLiteActivityStore
 
 
 def _entry(entry_id: str, updated_at: float, **overrides) -> dict:
@@ -67,18 +67,18 @@ def test_second_instance_sees_first_instances_writes(tmp_path):
 
 
 def test_resolve_activity_db_path_uses_env_override(monkeypatch, tmp_path):
-    from mcp_a2a_bridge.activity_store import resolve_activity_db_path
+    from agent_bridge.activity_store import resolve_activity_db_path
 
     override = tmp_path / "custom.sqlite3"
-    monkeypatch.setenv("A2A_BRIDGE_ACTIVITY_DB", str(override))
+    monkeypatch.setenv("AGENT_BRIDGE_ACTIVITY_DB", str(override))
 
     assert resolve_activity_db_path() == override
 
 
 def test_resolve_activity_db_path_defaults_when_unset(monkeypatch):
-    from mcp_a2a_bridge.activity_store import DEFAULT_ACTIVITY_DB, resolve_activity_db_path
+    from agent_bridge.activity_store import DEFAULT_ACTIVITY_DB, resolve_activity_db_path
 
-    monkeypatch.delenv("A2A_BRIDGE_ACTIVITY_DB", raising=False)
+    monkeypatch.delenv("AGENT_BRIDGE_ACTIVITY_DB", raising=False)
 
     assert resolve_activity_db_path() == DEFAULT_ACTIVITY_DB
 

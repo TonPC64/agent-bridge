@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from mcp_a2a_bridge import acp_client
-from mcp_a2a_bridge.activity import ActivityLog
-from mcp_a2a_bridge.activity_store import SQLiteActivityStore
-from mcp_a2a_bridge.config import ConfigError, load_registry
-from mcp_a2a_bridge.registry import AgentRegistry
-from mcp_a2a_bridge.server import build_server
+from agent_bridge import acp_client
+from agent_bridge.activity import ActivityLog
+from agent_bridge.activity_store import SQLiteActivityStore
+from agent_bridge.config import ConfigError, load_registry
+from agent_bridge.registry import AgentRegistry
+from agent_bridge.server import build_server
 
 # Real stdio traffic through the SDK without a CLI login or model calls.
 AGENT = """
@@ -71,9 +71,9 @@ for line in sys.stdin:
 @pytest.fixture
 async def bridge(tmp_path, monkeypatch, request):
     pytest.importorskip("acp")
-    monkeypatch.setenv("A2A_BRIDGE_ACP_CONTROLS", getattr(request, "param", "0"))
+    monkeypatch.setenv("AGENT_BRIDGE_ACP_CONTROLS", getattr(request, "param", "0"))
     path = tmp_path / "agents.json"
-    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    monkeypatch.setenv("AGENT_BRIDGE_CONFIG", str(path))
     path.write_text(json.dumps({"agents": {
         "local": {"url": "acp://copilot", "cwd": str(tmp_path), "capabilities": ["plan"]},
         "off": {"url": "acp://agy", "cwd": str(tmp_path), "enabled": False},
@@ -109,12 +109,12 @@ async def test_trusted_local_discovery_and_opt_in(bridge, tmp_path, monkeypatch)
 
 
 def test_reject_implicit_project_acp_and_relative_cwd(tmp_path, monkeypatch):
-    path = tmp_path / ".a2a-agents.json"
+    path = tmp_path / ".agent-bridge.json"
     path.write_text(json.dumps({"agents": {"agent": {"url": "acp://agy", "cwd": "."}}}))
-    monkeypatch.delenv("A2A_BRIDGE_CONFIG", raising=False)
+    monkeypatch.delenv("AGENT_BRIDGE_CONFIG", raising=False)
     with pytest.raises(ConfigError, match="trusted"):
         load_registry(path)
-    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    monkeypatch.setenv("AGENT_BRIDGE_CONFIG", str(path))
     with pytest.raises(ConfigError, match="absolute"):
         load_registry(path)
 
@@ -122,7 +122,7 @@ def test_reject_implicit_project_acp_and_relative_cwd(tmp_path, monkeypatch):
 @pytest.mark.parametrize("key,value", [("description", 42), ("description", " "), ("instructions_file", "role.md")])
 def test_invalid_acp_role_config(tmp_path, monkeypatch, key, value):
     path = tmp_path / "agents.json"
-    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    monkeypatch.setenv("AGENT_BRIDGE_CONFIG", str(path))
     spec = {"url": "acp://agy", "cwd": str(tmp_path), key: value}
     path.write_text(json.dumps({"agents": {"local": spec}}))
     with pytest.raises(ConfigError, match=key):
@@ -316,7 +316,7 @@ async def test_manage_sessions_and_workflow_permission(bridge):
 
 @pytest.mark.parametrize("adapter, command", [("codex", "codex-acp"), ("claude", "claude-agent-acp")])
 def test_adapter_executable(adapter, command, monkeypatch, tmp_path):
-    from mcp_a2a_bridge.config import AgentEntry
+    from agent_bridge.config import AgentEntry
 
     monkeypatch.setattr(acp_client, "find_spec", lambda name: True)
     monkeypatch.setattr(acp_client.shutil, "which", lambda name: str(tmp_path / name))
@@ -327,7 +327,7 @@ def test_adapter_executable(adapter, command, monkeypatch, tmp_path):
 @pytest.mark.parametrize("command", [None, [], "python", ["python"], ["/bin/sh", 3], ["/bin/sh", "\0"]])
 def test_custom_command_validation(tmp_path, monkeypatch, command):
     path = tmp_path / "agents.json"
-    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    monkeypatch.setenv("AGENT_BRIDGE_CONFIG", str(path))
     spec = {"url": "acp://custom", "cwd": str(tmp_path), "command": command}
     path.write_text(json.dumps({"agents": {"test": spec}}))
     with pytest.raises(ConfigError, match="command"):
@@ -335,13 +335,13 @@ def test_custom_command_validation(tmp_path, monkeypatch, command):
 
 
 def test_custom_command_only_in_trusted_custom_entries(tmp_path, monkeypatch):
-    path = tmp_path / ".a2a-agents.json"
+    path = tmp_path / ".agent-bridge.json"
     spec = {"url": "acp://custom", "cwd": str(tmp_path), "command": [sys.executable]}
     path.write_text(json.dumps({"agents": {"test": spec}}))
-    monkeypatch.delenv("A2A_BRIDGE_CONFIG", raising=False)
+    monkeypatch.delenv("AGENT_BRIDGE_CONFIG", raising=False)
     with pytest.raises(ConfigError, match="trusted"):
         load_registry(path)
-    monkeypatch.setenv("A2A_BRIDGE_CONFIG", str(path))
+    monkeypatch.setenv("AGENT_BRIDGE_CONFIG", str(path))
     for url in ("acp://copilot", "http://localhost"):
         spec["url"] = url
         path.write_text(json.dumps({"agents": {"test": spec}}))

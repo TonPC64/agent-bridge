@@ -15,11 +15,11 @@ import httpx
 from a2a.client import A2ACardResolver
 from a2a.types import AgentCard
 
-from mcp_a2a_bridge import acp_client, client
-from mcp_a2a_bridge.config import (
+from agent_bridge import acp_client, client
+from agent_bridge.config import (
     MAX_INSTRUCTIONS_CHARS, AgentEntry, Registry, load_registry, read_instructions, save_agent,
 )
-from mcp_a2a_bridge.snapshots import SnapshotSubscribers
+from agent_bridge.snapshots import SnapshotSubscribers
 
 CARD_FETCH_TIMEOUT_S = 30.0
 

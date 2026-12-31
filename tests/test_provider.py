@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 
-from mcp_a2a_bridge.config import AgentEntry, load_registry
-from mcp_a2a_bridge.registry import ResolvedAgent, resolved_agent_summary
+from agent_bridge.config import AgentEntry, load_registry
+from agent_bridge.registry import ResolvedAgent, resolved_agent_summary
 
 
 def test_load_registry_reads_optional_provider(tmp_path: Path):
