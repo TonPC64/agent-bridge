@@ -14,7 +14,7 @@ from typing import Any
 from agent_bridge.activity_store import SQLiteActivityStore
 from agent_bridge.config import AgentEntry
 from agent_bridge.snapshots import SnapshotSubscribers
-from agent_bridge.usage import token_usage
+from agent_bridge.usage import token_delta, token_usage
 
 TEXT_PREVIEW_LIMIT = 4000
 STORE_RETRY_COOLDOWN = 30.0
@@ -121,7 +121,13 @@ class ActivityLog:
             details = dict(previous.details or {}) if previous else {}
             if target and target.project:
                 details["project"] = target.project
+            details["duration_ms"] = max(0, round((now - created_at) * 1000))
+            if event == "tool_call":
+                details["tool_calls"] = int(details.get("tool_calls", 0)) + 1
             if usage:
+                delta = token_delta(previous.usage if previous else None, usage)
+                if delta:
+                    details["token_delta"] = delta
                 details.pop("estimated_usd", None)
                 if target and target.usd_per_million and "input_tokens" in usage and "output_tokens" in usage:
                     details["estimated_usd"] = sum(

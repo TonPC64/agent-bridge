@@ -463,3 +463,37 @@ async def test_snapshot_not_built_without_subscribers(monkeypatch):
         assert len(sub.get(timeout=1)["tasks"]) == 2
     finally:
         log.unsubscribe(sub)
+
+
+async def test_records_duration_tool_calls_and_token_delta():
+    from agent_bridge.usage import token_delta
+
+    assert token_delta({"total_tokens": 100}, {"total_tokens": 145}) == {"total_tokens": 45}
+    assert token_delta({"total_tokens": 100}, {"total_tokens": 100}) is None
+    assert token_delta({"total_tokens": 100}, {"total_tokens": 80}) is None
+
+    log = ActivityLog()
+    first = await log.record(
+        task_id="obs-1",
+        agent="codex",
+        kind="send_message",
+        state="working",
+        text="calling tool",
+        event="tool_call",
+        usage={"total_tokens": 50},
+    )
+    assert first.details["tool_calls"] == 1
+    assert first.details["duration_ms"] >= 0
+    assert first.details["token_delta"] == {"total_tokens": 50}
+
+    second = await log.record(
+        task_id="obs-1",
+        agent="codex",
+        kind="send_message",
+        state="completed",
+        text="done",
+        event="tool_call",
+        usage={"total_tokens": 120},
+    )
+    assert second.details["tool_calls"] == 2
+    assert second.details["token_delta"] == {"total_tokens": 70}
