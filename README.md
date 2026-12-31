@@ -36,14 +36,12 @@ Existing installations keep working. To switch, remove the old package from the 
 before installing `agent-bridge-mcp` with the same extras. Both packages provide
 the same Python module and command paths.
 
-The new package includes `agent-bridge` and `agent-bridge-dashboard` and
-keeps the `agent-bridge` and `agent-bridge` commands and their
-`-dashboard` variants for existing configurations.
+The package provides the `agent-bridge` and `agent-bridge-dashboard` commands.
 
 ```bash
 uvx --from agent-bridge-mcp agent-bridge
 uv tool install agent-bridge-mcp
-claude mcp add a2a -- uvx --from agent-bridge-mcp agent-bridge
+claude mcp add agent-bridge -- uvx --from agent-bridge-mcp agent-bridge
 ```
 
 The dashboard needs the extra:
@@ -258,7 +256,7 @@ the following portable path placeholder.
 ```json
 {
   "mcpServers": {
-    "a2a": {
+    "agent-bridge": {
       "type": "stdio",
       "command": "uv",
       "args": [
@@ -275,13 +273,13 @@ the following portable path placeholder.
 **Claude Code:**
 
 ```bash
-claude mcp add a2a -- uv run --directory /absolute/path/to/agent-bridge agent-bridge
+claude mcp add agent-bridge -- uv run --directory /absolute/path/to/agent-bridge agent-bridge
 ```
 
 **Codex** — add this to `~/.codex/config.toml`:
 
 ```toml
-[mcp_servers.a2a]
+[mcp_servers.agent-bridge]
 command = "uv"
 args = ["run", "--directory", "/absolute/path/to/agent-bridge", "agent-bridge"]
 ```
