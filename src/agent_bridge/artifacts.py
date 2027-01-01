@@ -54,6 +54,10 @@ class ArtifactStore:
         artifact_id: str | None = None,
     ) -> dict:
         self.directory.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.directory, 0o700)
+        except OSError:
+            pass
         clean_id = self._validate_id(artifact_id or uuid.uuid4().hex)
         payload = {
             "artifact_id": clean_id,
@@ -68,6 +72,10 @@ class ArtifactStore:
         try:
             with fd:
                 json.dump(payload, fd)
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
             tmp.replace(target)
         finally:
             tmp.unlink(missing_ok=True)

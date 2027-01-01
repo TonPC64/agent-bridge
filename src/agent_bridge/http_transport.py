@@ -135,6 +135,15 @@ class RateLimitASGIMiddleware:
         self.app = app
         self.requests_per_minute = max(1, requests_per_minute)
         self._hits: dict[str, deque[float]] = {}
+        self._last_prune: float = time.monotonic()
+
+    def _prune(self, cutoff: float, now: float) -> None:
+        if now - self._last_prune < 60.0 and len(self._hits) <= 256:
+            return
+        stale = [k for k, q in self._hits.items() if not q or q[-1] <= cutoff]
+        for k in stale:
+            del self._hits[k]
+        self._last_prune = now
 
     def _client_key(self, scope: dict[str, Any]) -> str:
         named = scope.get("agent_bridge_client")
@@ -149,6 +158,7 @@ class RateLimitASGIMiddleware:
             return
         now = time.monotonic()
         cutoff = now - 60.0
+        self._prune(cutoff, now)
         key = self._client_key(scope)
         bucket = self._hits.setdefault(key, deque())
         while bucket and bucket[0] <= cutoff:

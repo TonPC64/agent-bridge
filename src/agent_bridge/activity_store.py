@@ -42,6 +42,10 @@ class SQLiteActivityStore:
         self._connections: list[sqlite3.Connection] = []
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
+            try:
+                os.chmod(self._path, 0o600)
+            except OSError:
+                pass
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute(
                 """
