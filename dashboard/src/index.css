@@ -111,3 +111,44 @@ body::before { position: fixed; z-index: -1; inset: 0; content: ""; background-i
   .usage-table td:nth-child(4)::before { content: "Tokens"; }
   .usage-table td:nth-child(5)::before { content: "Est. USD"; }
 }
+.agent-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: .9rem; }
+.agent-filter-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.filter-chip {
+  appearance: none;
+  border: 1px solid rgba(174, 195, 214, .28);
+  background: rgba(255, 255, 255, .05);
+  color: inherit;
+  border-radius: 999px;
+  padding: .28rem .75rem;
+  font-size: .8rem;
+  cursor: pointer;
+}
+.filter-chip-active {
+  background: rgba(111, 207, 255, .18);
+  border-color: rgba(111, 207, 255, .6);
+}
+.agent-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 280px;
+  margin-left: auto;
+  border: 1px solid rgba(174, 195, 214, .28);
+  background: rgba(0, 0, 0, .2);
+  color: inherit;
+  border-radius: 8px;
+  padding: .35rem .65rem;
+  font-size: .85rem;
+}
+.copy-btn {
+  margin-left: .45rem;
+  padding: .12rem .45rem;
+  font-size: .72rem;
+  border-radius: 6px;
+  border: 1px solid rgba(174, 195, 214, .3);
+  background: rgba(255, 255, 255, .06);
+  color: inherit;
+  cursor: pointer;
+}
+@media (max-width: 520px) {
+  .agent-search { max-width: none; margin-left: 0; flex-basis: 100%; }
+}

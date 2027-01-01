@@ -19,6 +19,8 @@ function AgentFilter({ names, value, onChange }: { names: string[]; value: strin
 export default function App() {
   const [showJumpToTop, setShowJumpToTop] = useState(false);
   const [agentFilter, setAgentFilter] = useState("");
+  const [agentScope, setAgentScope] = useState<"all" | "acp" | "a2a" | "unreachable">("all");
+  const [agentQuery, setAgentQuery] = useState("");
   const [demoAgents, setDemoAgents] = useState<Agent[]>(() => mockAgents.map((agent, i) => ({
     ...agent, health: { checked_at: Date.now() / 1000, latency_ms: [109, 42, 68, 2, 1][i] },
   })));
@@ -38,6 +40,15 @@ export default function App() {
   const filterNames = [...new Set([...(agentItems ?? []).map((agent) => agent.name), ...allTasks.flatMap((task) => [task.agent, task.source, task.destination])])]
     .filter((name): name is string => Boolean(name)).sort((a, b) => a.localeCompare(b));
   const visibleTasks = agentFilter ? allTasks.filter((task) => involves(task, agentFilter)) : allTasks;
+  const normalizedQuery = agentQuery.trim().toLowerCase();
+  const visibleAgents = (agentItems ?? []).filter((agent) => {
+    if (agentScope === "acp" && agent.protocol !== "acp") return false;
+    if (agentScope === "a2a" && agent.protocol === "acp") return false;
+    if (agentScope === "unreachable" && (agent.enabled === false || agent.reachable)) return false;
+    if (!normalizedQuery) return true;
+    return [agent.name, agent.description ?? "", agent.project ?? "", ...(agent.capabilities ?? [])]
+      .some((field) => field.toLowerCase().includes(normalizedQuery));
+  });
   const filter = <AgentFilter names={filterNames} value={agentFilter} onChange={setAgentFilter} />;
 
   async function refresh() {
@@ -82,7 +93,7 @@ export default function App() {
         </div>
       </header>
 
-      {!useMockData && agentItems?.some((agent) => agent.protocol === "acp") && <SessionControls />}
+      {!useMockData && agentItems && agentItems.length > 0 && <SessionControls />}
 
       <section className="glass-panel" aria-labelledby="agents-heading" aria-busy={agentsLoading}>
         <div className="section-heading agent-heading">
@@ -100,7 +111,30 @@ export default function App() {
         </div>
         {healthError && <p className="error" role="alert">{healthError}</p>}
         {agents.error && <p className="error" role="alert">{agents.error}</p>}
-        {agentsLoading ? <p className="loading-state" role="status" aria-label="Loading agents">Loading agents<span aria-hidden="true">…</span></p> : agentItems && <AgentList onEdit={setEditor} onTry={setPlayground} agents={agentItems} tasks={tasks.data?.tasks} onToggle={useMockData ? (name, enabled) => setDemoAgents((list) => list.map((agent) => agent.name === name ? { ...agent, enabled } : agent)) : undefined} />}
+        {agentItems && agentItems.length > 0 && <div className="agent-filter-bar" role="region" aria-label="Filter agents">
+          <div className="agent-filter-chips" role="group" aria-label="Agent type">
+            {(["all", "acp", "a2a", "unreachable"] as const).map((scope) => (
+              <button
+                key={scope}
+                type="button"
+                className={`filter-chip${agentScope === scope ? " filter-chip-active" : ""}`}
+                aria-pressed={agentScope === scope}
+                onClick={() => setAgentScope(scope)}
+              >
+                {scope === "all" ? "All" : scope === "unreachable" ? "Unreachable" : scope.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <input
+            type="search"
+            className="agent-search"
+            aria-label="Search agents"
+            placeholder="Search name, project, capability…"
+            value={agentQuery}
+            onChange={(event) => setAgentQuery(event.target.value)}
+          />
+        </div>}
+        {agentsLoading ? <p className="loading-state" role="status" aria-label="Loading agents">Loading agents<span aria-hidden="true">…</span></p> : agentItems && <AgentList onEdit={setEditor} onTry={setPlayground} agents={visibleAgents} tasks={tasks.data?.tasks} onToggle={useMockData ? (name, enabled) => setDemoAgents((list) => list.map((agent) => agent.name === name ? { ...agent, enabled } : agent)) : undefined} />}
       </section>
 
       <section className="glass-panel" aria-labelledby="overview-heading" aria-busy={tasksLoading}>

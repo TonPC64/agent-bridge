@@ -44,6 +44,11 @@ const PROVIDER_PATTERNS: Array<[RegExp, string]> = [
   [/^llm[_-]?council([_-]|$)/i, "LLM Council"],
 ];
 
+function formatRate(rate: { input: number; output: number }): string {
+  if (rate.input === 0 && rate.output === 0) return "Free";
+  return `$${rate.input}/$${rate.output} /1M`;
+}
+
 export function resolveProvider(agent: Agent): string {
   const explicit = agent.provider?.trim();
   if (explicit) return explicit;
@@ -130,10 +135,10 @@ function AgentCard({ agent, taskCount, onToggle, onEdit, onTry }: Actions & { ag
       </p>
       {active && agent.health && <p className="health-line">
         {agent.reachable ? (agent.protocol === "acp" ? "Local check" : "Card fetch") : "Check failed"} · {agent.health.latency_ms} ms
-        {agent.usd_per_million && ` · $${agent.usd_per_million.input}/$${agent.usd_per_million.output} /1M`}
+        {agent.usd_per_million && ` · ${formatRate(agent.usd_per_million)}`}
       </p>}
       {active && !agent.health && agent.usd_per_million && <p className="health-line">
-        ${agent.usd_per_million.input}/${agent.usd_per_million.output} per 1M tokens
+        {formatRate(agent.usd_per_million)}
       </p>}
       {error && <p className="error" role="alert">{error}</p>}
       {detailsOpen && <DetailDialog title={`${agent.name} details`} closeLabel={`Close ${agent.name} details`} onClose={() => setDetailsOpen(false)}>
@@ -142,14 +147,20 @@ function AgentCard({ agent, taskCount, onToggle, onEdit, onTry }: Actions & { ag
           {agent.protocol === "acp" ? "Local adapter and workspace check" : "A2A card request"} · {agent.health.latency_ms} ms · {new Date(agent.health.checked_at * 1000).toLocaleString()}
         </p>}
         {agent.usd_per_million && <p className="form-note">
-          Configured rate: ${agent.usd_per_million.input} input / ${agent.usd_per_million.output} output per 1M tokens
+          Configured rate: {agent.usd_per_million.input === 0 && agent.usd_per_million.output === 0
+            ? "Free ($0 input / $0 output per 1M tokens)"
+            : `$${agent.usd_per_million.input} input / $${agent.usd_per_million.output} output per 1M tokens`}
         </p>}
         <div className="bridge-actions">
           {onEdit && <button className="action" onClick={() => { setDetailsOpen(false); onEdit(agent); }}>Edit agent</button>}
           {onTry && active && <button className="action primary" onClick={() => { setDetailsOpen(false); onTry(agent.name); }}>Try prompt</button>}
         </div>
         {agent.description && <p className="agent-description">{agent.description}</p>}
-        {agent.configured_url && <dl className="agent-metadata"><div><dt>Address</dt><dd><code>{agent.configured_url}</code></dd></div></dl>}
+        {agent.configured_url && <dl className="agent-metadata">
+          <div><dt>Address</dt><dd><code>{agent.configured_url}</code></dd></div>
+          {agent.project && <div><dt>Project</dt><dd><code>{agent.project}</code></dd></div>}
+        </dl>}
+        {agent.capabilities && agent.capabilities.length > 0 && <section className="agent-skills" aria-label={`${agent.name} capabilities`}><h4>Routing capabilities</h4><div className="skill-list">{agent.capabilities.map((cap) => <span className="skill-chip" key={cap}>{cap}</span>)}</div></section>}
         {!agent.reachable && agent.error && <p className="agent-error" role="alert">Connection issue: {agent.error}</p>}
         {skills.length > 0 && <section className="agent-skills" aria-label={`${agent.name} skills`}><h4>Skills</h4><div className="skill-list">{skills.map((skill) => <span className="skill-chip" key={skill.id}>{skill.name}</span>)}</div></section>}
         {agent.instructions && <section className="agent-instructions" aria-label={`${agent.name} instructions`}><h4>Prompt / AGENTS.md</h4><p><code>{agent.instructions.path}</code></p>{agent.instructions.error ? <p className="agent-error" role="alert">Cannot read: {agent.instructions.error}</p> : <pre className="agent-instructions-text">{agent.instructions.text}{agent.instructions.truncated ? "\n… (truncated)" : ""}</pre>}</section>}

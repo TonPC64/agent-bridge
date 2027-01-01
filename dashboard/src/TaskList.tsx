@@ -23,11 +23,35 @@ export interface TaskActivity {
   usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
 }
 
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <button type="button" className="copy-btn" onClick={copy} aria-label={`Copy ${label}`}>
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
 export function formatRelativeTime(epochSeconds: number, nowSeconds = Date.now() / 1000): string {
   const secondsAgo = Math.max(0, nowSeconds - epochSeconds);
   if (secondsAgo < 60) return "just now";
-  if (secondsAgo < 3600) return `${Math.floor(secondsAgo / 60)} minutes ago`;
-  if (secondsAgo < 86400) return `${Math.floor(secondsAgo / 3600)} hours ago`;
+  if (secondsAgo < 3600) {
+    const mins = Math.floor(secondsAgo / 60);
+    return `${mins} ${mins === 1 ? "minute" : "minutes"} ago`;
+  }
+  if (secondsAgo < 86400) {
+    const hrs = Math.floor(secondsAgo / 3600);
+    return `${hrs} ${hrs === 1 ? "hour" : "hours"} ago`;
+  }
 
   const date = new Date(epochSeconds * 1000);
   return date.toLocaleDateString(undefined, {
@@ -84,7 +108,7 @@ function TaskDetail({ task }: { task: TaskActivity }) {
 
   return <div className="task-detail">
     <section className="task-detail-section" aria-label="Task record"><dl className="task-detail-list">
-      <div className="task-detail-wide"><dt>Task ID</dt><dd><code>{taskValue(task.id, "Unavailable")}</code></dd></div>
+      <div className="task-detail-wide"><dt>Task ID</dt><dd><code>{taskValue(task.id, "Unavailable")}</code>{task.id && <CopyButton value={task.id} label="task ID" />}</dd></div>
       <div className="task-detail-wide"><dt>Log message</dt><dd className="task-detail-message">{taskValue(task.text, "No log message was recorded.")}</dd></div>
       <div><dt>Status</dt><dd><span className={`badge badge-${taskValue(task.state, "unknown")}`}>{taskValue(task.state, "unknown")}</span></dd></div>
       <div><dt>Activity kind</dt><dd><span className="kind-label">{taskValue(task.kind, "Unavailable")}</span></dd></div>

@@ -26,6 +26,24 @@ interface PausedWorkflow {
   updated_at: number;
 }
 
+function CopyIdButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <button type="button" className="copy-btn" onClick={copy} aria-label={`Copy ${label}`}>
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
 const endpoint = "/api/acp/sessions";
 const historyEndpoint = "/api/acp/sessions/history";
 const workflowsEndpoint = "/api/workflows";
@@ -102,7 +120,7 @@ export function SessionControls() {
           <h3>{agent} <span className={`badge badge-${state}`}>{review ? "Needs approval" : state}</span></h3>
           {review && <p>{title}</p>}
           <details><summary>Task {task_id.slice(0, 8)} · Session details</summary>
-            Task ID <code>{task_id}</code><br />Resume with context ID <code>{context_id}</code>
+            Task ID <code>{task_id}</code> <CopyIdButton value={task_id} label="task ID" /><br />Resume with context ID <code>{context_id}</code> <CopyIdButton value={context_id} label="context ID" />
           </details>
         </div>
         <fieldset disabled={offline || !!sending || !!pending} aria-label="Session actions">
@@ -122,7 +140,7 @@ export function SessionControls() {
       <summary>Paused workflows ({workflows.length})</summary>
       {workflows.slice(0, 10).map((wf) => <article key={wf.workflow_id} className="session-row" aria-label="Paused workflow">
         <div>
-          <h3>Workflow <code>{wf.workflow_id.slice(0, 12)}</code></h3>
+          <h3>Workflow <code>{wf.workflow_id.slice(0, 12)}</code> <CopyIdButton value={wf.workflow_id} label="workflow ID" /></h3>
           <small>Updated {new Date(wf.updated_at * 1000).toLocaleString()}</small>
         </div>
       </article>)}
