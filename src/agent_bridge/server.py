@@ -13,6 +13,7 @@ from importlib.metadata import PackageNotFoundError, version as pkg_version
 import anyio
 from mcp import types
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.runner import serve_loop
 from mcp.server.stdio import stdio_server
 
@@ -23,7 +24,13 @@ from agent_bridge.activity_store import SQLiteActivityStore, resolve_activity_db
 from agent_bridge.artifacts import ArtifactStore, DEFAULT_PAGE_LIMIT
 from agent_bridge.config import AgentEntry, ConfigError, load_registry, resolve_config_path
 from agent_bridge.mcp_tasks import MCP_TASKS_EXTENSION_ID, map_a2a_state_to_mcp, mcp_tasks_enabled
-from agent_bridge.registry import AgentRegistry, resolved_agent_summary
+from agent_bridge.registry import (
+    AgentDisabledError,
+    AgentRegistry,
+    AgentUnreachableError,
+    UnknownAgentError,
+    resolved_agent_summary,
+)
 
 CLIENT_NAME = os.environ.get("AGENT_BRIDGE_CLIENT_NAME", "agent-bridge").strip() or "agent-bridge"
 INSTRUCTIONS = (
@@ -109,6 +116,38 @@ def build_server(
             await acp.close()
 
     server = MCPServer(name="agent-bridge", instructions=INSTRUCTIONS, lifespan=lifespan)
+
+    _orig_tool = server.tool
+
+    def _tool(*dargs, **dkwargs):
+        register = _orig_tool(*dargs, **dkwargs)
+
+        def decorator(fn):
+            import functools
+
+            @functools.wraps(fn)
+            async def wrapped(*args, **kwargs):
+                try:
+                    return await fn(*args, **kwargs)
+                except ToolError:
+                    raise
+                except (
+                    ValueError,
+                    ConfigError,
+                    UnknownAgentError,
+                    AgentDisabledError,
+                    AgentUnreachableError,
+                    KeyError,
+                    FileNotFoundError,
+                    RuntimeError,
+                ) as exc:
+                    raise ToolError(str(exc)) from exc
+
+            return register(wrapped)
+
+        return decorator
+
+    server.tool = _tool  # type: ignore[method-assign]
 
     @server.tool()
     async def a2a_list_agents(refresh: bool = False) -> dict:
