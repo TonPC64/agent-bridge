@@ -253,7 +253,7 @@ def build_dashboard_app(
         response = RedirectResponse("/", status_code=303)
         response.set_cookie(
             "dashboard_token",
-            token,
+            bearer_token,
             httponly=True,
             samesite="strict",
             secure=request.url.scheme == "https",

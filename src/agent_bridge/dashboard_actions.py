@@ -1,6 +1,7 @@
 """Authenticated dashboard operations on the existing registry and transports."""
 
 import asyncio
+import os
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -54,6 +55,14 @@ def editable(path: Path, name: str) -> dict:
     }
 
 
+def _is_absolute_cwd(cwd: str) -> bool:
+    if not cwd or any(ord(c) < 32 for c in cwd):
+        return False
+    if cwd == "~" or cwd.startswith(("~/", "~\\")):
+        return True
+    return os.path.isabs(cwd)
+
+
 def change_agent(path: Path, change: Change) -> None:
     old, form = change.original, change.agent
     try:
@@ -79,7 +88,7 @@ def change_agent(path: Path, change: Change) -> None:
             if local:
                 if url not in acp_client.COMMANDS and not (url == previous == "acp://custom"):
                     raise HTTPException(422, "Choose a supported ACP adapter.")
-                if not form.cwd or "\0" in form.cwd or not Path(form.cwd).expanduser().is_absolute():
+                if not _is_absolute_cwd(form.cwd):
                     raise HTTPException(422, "Enter an absolute working directory or a path starting with ~/.")
             else:
                 address = urlsplit(url)
