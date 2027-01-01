@@ -319,16 +319,16 @@ configuration.
 
 | Tool | Purpose |
 |---|---|
-| `a2a_list_agents` | List agents with skills and reachability |
+| `a2a_list_agents` | List agents with skills, reachability, and bridge `version` |
 | `a2a_send_message` | Send a message; continue a task with `task_id` |
 | `a2a_get_task` | Poll a task started earlier |
 | `a2a_wait_task` | Wait until a running task finishes, requests input, or times out |
 | `a2a_get_artifact` | Read a paginated slice of a locally saved artifact or oversized output |
 | `a2a_cancel_task` | Cancel a running task |
 | `a2a_add_agent` | Register an agent by URL |
-| `a2a_route_message` | Pick an available agent by capability, project, cost/latency (`prefer`), and optional `max_usd_per_million` |
+| `a2a_route_message` | Pick an available agent by capability, project, cost/latency (`prefer`), and optional `max_usd_per_million` (`input + output <= max_usd_per_million`; excludes unpriced agents) |
 | `a2a_broadcast` | Send the same prompt concurrently to 2–8 unique agents with a shared `group_id` |
-| `a2a_manage_sessions` | List local sessions, stop one with `close_context_id`, or reset an idle session with `reset_context_id`. Resume via `a2a_send_message(context_id=...)` |
+| `a2a_manage_sessions` | List local sessions, stop one with `close_context_id`, or reset an idle session with `reset_context_id` (returns `reset: true` and `previous_task_id`). Resume via `a2a_send_message(context_id=...)` |
 | `a2a_run_workflow` | Run an ordered list of agents, resume a paused workflow, or pass `synthesizer` for parallel → synthesize |
 
 `a2a_send_message` waits up to `timeout_s` (60 seconds by default). If a task

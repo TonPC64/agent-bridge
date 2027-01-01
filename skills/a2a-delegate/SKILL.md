@@ -44,15 +44,15 @@ If `agent-bridge` is unavailable or `a2a_list_agents` returns no `enabled: true`
 
 ## MCP Tools (all 11)
 
-- `a2a_list_agents(refresh=false)` — List configured A2A and ACP agents, reachability, `enabled` status, descriptions, and skills. Set `refresh=true` to re-fetch cached agent cards.
+- `a2a_list_agents(refresh=false)` — List configured A2A and ACP agents, reachability, `enabled` status, descriptions, skills, and the running bridge `version`. Set `refresh=true` to re-fetch cached agent cards.
 - `a2a_send_message(agent, message, task_id?, context_id?, timeout_s=60, provider?)` — Send a prompt to an agent or continue an existing task. When output exceeds `AGENT_BRIDGE_MAX_OUTPUT_CHARS`, saves the full text and returns `artifact_id`.
 - `a2a_get_task(agent, task_id)` — Fetch the current state and output of a previously started A2A or ACP task (persisted in SQLite when `AGENT_BRIDGE_DASHBOARD=1`).
 - `a2a_wait_task(agent, task_id, timeout_s=60, poll_interval_s=1.0)` — Block until a running A2A or ACP task finishes, requests input, or `timeout_s` elapses (uses adaptive backoff up to `poll_interval_s`).
 - `a2a_get_artifact(artifact_id, offset=0, limit=16000)` — Read a paginated slice of a locally saved artifact or oversized agent output.
 - `a2a_cancel_task(agent, task_id)` — Cancel a running task that is no longer needed.
-- `a2a_route_message(capability, message, project?, timeout_s=60, prefer="cost", max_usd_per_million?)` — Start a new task on a matching configured agent sorted by `cost` or `latency`, with optional spend cap.
+- `a2a_route_message(capability, message, project?, timeout_s=60, prefer="cost", max_usd_per_million?)` — Start a new task on a matching configured agent sorted by `cost` or `latency`. `max_usd_per_million` filters by `input + output <= max_usd_per_million` and excludes unpriced agents.
 - `a2a_broadcast(agents, message, timeout_s=60)` — Send the same prompt concurrently to **2–8 unique agents**. Partial failures are isolated per agent and all tasks share a `group_id` for side-by-side comparison on the dashboard. Optionally cap fan-out concurrency with `AGENT_BRIDGE_MAX_CONCURRENCY`.
-- `a2a_manage_sessions(close_context_id?, reset_context_id?)` — List this bridge's ACP sessions, close one, or reset an idle session without restarting its subprocess. Resume an idle session with `a2a_send_message` and its `context_id`. Trusted ACP entries also support optional `mcp_servers` passthrough. Lightweight ACP session metadata persists in SQLite (`/api/acp/sessions/history`).
+- `a2a_manage_sessions(close_context_id?, reset_context_id?)` — List this bridge's ACP sessions, close one, or reset an idle session without restarting its subprocess (returns `reset: true`, `reset_context_id`, and `previous_task_id`). Resume an idle session with `a2a_send_message` and its `context_id`. Trusted ACP entries also support optional `mcp_servers` passthrough. Lightweight ACP session metadata persists in SQLite (`/api/acp/sessions/history`).
 - `a2a_run_workflow(agents?, message?, workflow_id?, timeout_s=60, synthesizer?)` — Share the goal and previous reply with each trusted participant in order, or pass `synthesizer` to fan out concurrently and synthesize replies. Paused workflows persist in SQLite when `AGENT_BRIDGE_DASHBOARD=1` (visible at `/api/workflows`).
 - `a2a_add_agent(name, url, headers?, persist=true)` — Register a new A2A agent by base URL (verifies its agent card first; rejects unsafe schemes and cloud metadata endpoints; supports `${ENV_VAR}` header interpolation in config).
 

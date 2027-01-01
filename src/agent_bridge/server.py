@@ -8,6 +8,7 @@ import sys
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from importlib.metadata import PackageNotFoundError, version as pkg_version
 
 import anyio
 from mcp import types
@@ -66,6 +67,13 @@ def build_activity_log() -> ActivityLog:
         return ActivityLog()
 
 
+def _bridge_version() -> str:
+    try:
+        return pkg_version("agent-bridge-mcp")
+    except PackageNotFoundError:
+        return "unknown"
+
+
 @dataclass
 class Workflow:
     agents: list[AgentEntry]
@@ -112,6 +120,7 @@ def build_server(
             resolved_agent_summary(item) for item in await registry.resolve_all(refresh=refresh)
         ]
         return {
+            "version": _bridge_version(),
             "agents": agents,
             "config_path": str(registry.config_path) if registry.config_path else None,
         }
@@ -284,7 +293,8 @@ def build_server(
     ) -> dict:
         """Start a task on the best available agent configured for this capability
         and exact project. Set prefer="latency" to sort by recent health latency
-        instead of configured cost, and max_usd_per_million to cap price.
+        instead of configured cost. max_usd_per_million caps the sum of configured
+        rates (input + output <= max_usd_per_million) and excludes unpriced agents.
         """
         with telemetry.span("agent_bridge.route_message", {"capability": capability, "prefer": prefer}):
             target = await registry.route(
@@ -399,6 +409,7 @@ def build_server(
         """
         if close_context_id is not None and reset_context_id is not None:
             raise ValueError("Specify only one of close_context_id or reset_context_id")
+        reset_info: dict = {}
         if close_context_id is not None:
             session = acp.sessions.get(close_context_id)
             if session is None:
@@ -408,12 +419,21 @@ def build_server(
             session = acp.sessions.get(reset_context_id)
             if session is None:
                 raise ValueError("Unknown ACP context")
+            previous_task_id = session.result.task_id
             await session.reset()
-        return {"sessions": [
-            {"agent": s.entry.name, "context_id": s.context_id, "task_id": s.result.task_id,
-             "state": "idle" if s.idle else s.result.state}
-            for s in acp.sessions.values() if not s.runner.done()
-        ]}
+            reset_info = {
+                "reset": True,
+                "reset_context_id": reset_context_id,
+                "previous_task_id": previous_task_id,
+            }
+        return {
+            **reset_info,
+            "sessions": [
+                {"agent": s.entry.name, "context_id": s.context_id, "task_id": s.result.task_id,
+                 "state": "idle" if s.idle else s.result.state}
+                for s in acp.sessions.values() if not s.runner.done()
+            ],
+        }
 
     def _save_paused(workflow_id: str, flow: Workflow) -> None:
         if len(paused) >= 32:
