@@ -109,6 +109,7 @@ class A2AResult:
     done: bool
     usage: dict[str, int] | None = None
     event: str | None = None
+    raw_text: str | None = None
 
     def to_dict(self) -> dict:
         result: dict = {"state": self.state, "text": self.text, "done": self.done}
@@ -175,13 +176,15 @@ def _task_result(task: Task) -> A2AResult:
                     pieces.append(summary)
         text = "\n".join(pieces)
 
+    capped = cap_output(text)
     return A2AResult(
         state=state_name(task.status.state),
-        text=cap_output(text),
+        text=capped,
         task_id=task.id or None,
         context_id=task.context_id or None,
         done=is_done(task.status.state),
         usage=_reported_usage(task),
+        raw_text=text if capped != text else None,
     )
 
 
@@ -323,13 +326,16 @@ async def consume_stream(
     elif state is None:
         state = TaskState.TASK_STATE_COMPLETED
 
+    full_text = current_text()
+    capped = cap_output(full_text)
     return A2AResult(
         state=state_name(state),
-        text=cap_output(current_text()),
+        text=capped,
         task_id=task_id,
         context_id=context_id,
         done=is_done(state),
         usage=usage,
+        raw_text=full_text if capped != full_text else None,
     )
 
 

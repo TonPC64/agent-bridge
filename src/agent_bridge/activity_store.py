@@ -82,6 +82,28 @@ class SQLiteActivityStore:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_acp_sessions_updated_at ON acp_sessions(updated_at DESC)"
             )
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS workflows (
+                    workflow_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    updated_at REAL NOT NULL
+                )
+            """)
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS acp_task_results (
+                    task_id TEXT PRIMARY KEY,
+                    agent TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    context_id TEXT,
+                    done INTEGER NOT NULL,
+                    usage TEXT,
+                    updated_at REAL NOT NULL
+                )
+            """)
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_acp_task_results_updated_at ON acp_task_results(updated_at DESC)"
+            )
             connection.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in connection.execute("PRAGMA table_info(activity)")}
             for name in ("source", "destination"):
@@ -225,6 +247,132 @@ class SQLiteActivityStore:
                 ]
             finally:
                 db.row_factory = previous_factory
+
+    def save_workflow(self, workflow_id: str, payload: dict, *, maxsize: int = 32) -> None:
+        """Persist a paused workflow snapshot with bounded LRU retention."""
+        with self._connect() as db:
+            db.execute(
+                """
+                INSERT INTO workflows(workflow_id, payload, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(workflow_id) DO UPDATE SET
+                    payload=excluded.payload,
+                    updated_at=excluded.updated_at
+                """,
+                (workflow_id, json.dumps(payload), time.time()),
+            )
+            db.execute(
+                """
+                DELETE FROM workflows WHERE workflow_id IN (
+                    SELECT workflow_id FROM workflows
+                    ORDER BY updated_at DESC
+                    LIMIT -1 OFFSET ?
+                )
+                """,
+                (maxsize,),
+            )
+
+    def pop_workflow(self, workflow_id: str) -> dict | None:
+        """Atomically fetch and remove a persisted paused workflow."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT payload FROM workflows WHERE workflow_id = ?",
+                (workflow_id,),
+            ).fetchone()
+            if row is None:
+                db.commit()
+                return None
+            db.execute("DELETE FROM workflows WHERE workflow_id = ?", (workflow_id,))
+            db.commit()
+        try:
+            data = json.loads(row[0])
+            return data if isinstance(data, dict) else None
+        except (ValueError, TypeError):
+            return None
+
+    def list_workflows(self, limit: int = 32) -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT workflow_id, updated_at FROM workflows ORDER BY updated_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [{"workflow_id": r[0], "updated_at": r[1]} for r in rows]
+
+    def save_acp_task(
+        self,
+        *,
+        task_id: str,
+        agent: str,
+        state: str,
+        text: str,
+        context_id: str | None,
+        done: bool,
+        usage: dict[str, int] | None = None,
+        maxsize: int = 200,
+    ) -> None:
+        """Persist an ACP task result so polling can survive bridge restarts."""
+        clean_usage = token_usage(usage)
+        with self._connect() as db:
+            db.execute(
+                """
+                INSERT INTO acp_task_results(task_id, agent, state, text, context_id, done, usage, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(task_id) DO UPDATE SET
+                    agent=excluded.agent,
+                    state=excluded.state,
+                    text=excluded.text,
+                    context_id=excluded.context_id,
+                    done=excluded.done,
+                    usage=COALESCE(excluded.usage, acp_task_results.usage),
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    task_id,
+                    agent,
+                    state,
+                    text,
+                    context_id,
+                    int(done),
+                    json.dumps(clean_usage) if clean_usage else None,
+                    time.time(),
+                ),
+            )
+            db.execute(
+                """
+                DELETE FROM acp_task_results WHERE task_id IN (
+                    SELECT task_id FROM acp_task_results
+                    ORDER BY updated_at DESC
+                    LIMIT -1 OFFSET ?
+                )
+                """,
+                (maxsize,),
+            )
+
+    def get_acp_task(self, agent: str, task_id: str) -> dict | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT task_id, agent, state, text, context_id, done, usage "
+                "FROM acp_task_results WHERE task_id = ? AND agent = ?",
+                (task_id, agent),
+            ).fetchone()
+        if row is None:
+            return None
+        parsed_usage = None
+        if row[6]:
+            try:
+                parsed_usage = token_usage(json.loads(row[6]))
+            except (ValueError, TypeError):
+                parsed_usage = None
+        return {
+            "task_id": row[0],
+            "agent": row[1],
+            "state": row[2],
+            "text": row[3],
+            "context_id": row[4],
+            "done": bool(row[5]),
+            "usage": parsed_usage,
+        }
 
     def _evict(self, connection: sqlite3.Connection) -> None:
         connection.execute(

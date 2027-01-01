@@ -255,17 +255,46 @@ class AgentRegistry:
                 self._health[entry.name] = health
         return ResolvedAgent(entry, card, error, health)
 
-    async def route(self, capability: str, project: str | None, *, acp_available: bool) -> AgentEntry:
+    async def route(
+        self,
+        capability: str,
+        project: str | None,
+        *,
+        acp_available: bool,
+        prefer: str = "cost",
+        max_usd_per_million: float | None = None,
+    ) -> AgentEntry:
         """Only explicitly opted-in agents may receive an automatically routed prompt."""
+        if prefer not in {"cost", "latency"}:
+            raise ValueError("prefer must be 'cost' or 'latency'")
+        if max_usd_per_million is not None and max_usd_per_million < 0:
+            raise ValueError("max_usd_per_million must be nonnegative")
         self.refresh_from_disk()
         with self._lock:
+            health_snapshot = dict(self._health)
             entries = [
                 e for e in self._registry.agents.values()
                 if e.enabled and capability in e.capabilities and e.project == project
                 and (not e.is_acp or acp_available)
+                and (
+                    max_usd_per_million is None
+                    or (e.usd_per_million is not None and sum(e.usd_per_million.values()) <= max_usd_per_million)
+                )
             ]
-        # Equal input/output weights provide a stable estimate before the prompt runs.
-        entries.sort(key=lambda e: (sum(e.usd_per_million.values()) if e.usd_per_million else float("inf"), e.name))
+
+        def _cost(e: AgentEntry) -> float:
+            return sum(e.usd_per_million.values()) if e.usd_per_million else float("inf")
+
+        def _latency(e: AgentEntry) -> float:
+            info = health_snapshot.get(e.name)
+            val = info.get("latency_ms") if isinstance(info, dict) else None
+            return float(val) if isinstance(val, (int, float)) else float("inf")
+
+        if prefer == "latency":
+            entries.sort(key=lambda e: (_latency(e), _cost(e), e.name))
+        else:
+            # Equal input/output weights provide a stable estimate before the prompt runs.
+            entries.sort(key=lambda e: (_cost(e), e.name))
         for entry in entries:
             try:
                 card = await self._fetch_one(entry)

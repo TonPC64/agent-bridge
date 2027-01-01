@@ -323,12 +323,13 @@ configuration.
 | `a2a_send_message` | Send a message; continue a task with `task_id` |
 | `a2a_get_task` | Poll a task started earlier |
 | `a2a_wait_task` | Wait until a running task finishes, requests input, or times out |
+| `a2a_get_artifact` | Read a paginated slice of a locally saved artifact or oversized output |
 | `a2a_cancel_task` | Cancel a running task |
 | `a2a_add_agent` | Register an agent by URL |
-| `a2a_route_message` | Pick an available agent by capability, project and configured rates |
+| `a2a_route_message` | Pick an available agent by capability, project, cost/latency (`prefer`), and optional `max_usd_per_million` |
 | `a2a_broadcast` | Send the same prompt concurrently to 2–8 unique agents with a shared `group_id` |
 | `a2a_manage_sessions` | List local sessions or stop one with `close_context_id`. Resume via `a2a_send_message(context_id=...)` |
-| `a2a_run_workflow` | Run an ordered list of agents or resume a paused workflow |
+| `a2a_run_workflow` | Run an ordered list of agents, resume a paused workflow, or pass `synthesizer` for parallel → synthesize |
 
 `a2a_send_message` waits up to `timeout_s` (60 seconds by default). If a task
 is still running, it returns `done: false` with a `task_id`; poll it with
@@ -523,8 +524,13 @@ Each MCP host (Claude, Hermes, Codex) can set `AGENT_BRIDGE_CLIENT_NAME` to its 
 | `AGENT_BRIDGE_MCP_HOST` | `127.0.0.1` | Bind host for `AGENT_BRIDGE_TRANSPORT=http` |
 | `AGENT_BRIDGE_MCP_PORT` | `9200` | Bind port for `AGENT_BRIDGE_TRANSPORT=http` |
 | `AGENT_BRIDGE_MCP_TOKEN` | unset | Bearer token required for non-loopback `http` MCP binds |
+| `AGENT_BRIDGE_MCP_TOKENS` | unset | Named per-client tokens (`client:token,...` or JSON map) for Streamable HTTP |
+| `AGENT_BRIDGE_MCP_RATE_LIMIT` | unset (`0` = off) | Optional requests-per-minute limit per client/IP on Streamable HTTP |
 | `AGENT_BRIDGE_MAX_CONCURRENCY` | unset (0 = unlimited) | Optional concurrency cap for `a2a_broadcast` fan-out |
-| `AGENT_BRIDGE_MAX_OUTPUT_CHARS` | `200000` | Truncate oversized A2A replies (`0` disables capping) |
+| `AGENT_BRIDGE_MAX_OUTPUT_CHARS` | `200000` | Truncate oversized A2A replies (`0` disables capping; full text saved for `a2a_get_artifact`) |
+| `AGENT_BRIDGE_ARTIFACT_DIR` | `~/.config/agent-bridge/artifacts` | Directory for paginated saved artifacts |
+| `AGENT_BRIDGE_MCP_TASKS` | unset (off) | Set to `1` to advertise `io.modelcontextprotocol/tasks` and attach `mcp_task` status mapping |
+| `AGENT_BRIDGE_OTEL` | unset (off) | Set to `1` to emit optional OpenTelemetry spans when `opentelemetry` is installed |
 | `COPILOT_DISABLE_BUILTIN_MCPS` | unset (off) | Optional fast mode on `examples/run_copilot_main_dev.py` |
 | `AGENT_BRIDGE_HERMES_AUDIT` | unset | Read-only override for Hermes' `a2a_audit.jsonl` |
 | `HERMES_HOME` | unset | Used to find `$HERMES_HOME/a2a_audit.jsonl` when no override is set |

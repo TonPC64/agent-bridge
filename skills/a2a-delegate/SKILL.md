@@ -42,18 +42,19 @@ Evaluate the task before dispatching. Default to **built-in subagents** for smal
 
 If `agent-bridge` is unavailable or `a2a_list_agents` returns no `enabled: true` and `reachable: true` agent matching the task, fall back to a built-in subagent (or execute directly) and note briefly why external delegation was skipped.
 
-## MCP Tools (all 10)
+## MCP Tools (all 11)
 
 - `a2a_list_agents(refresh=false)` — List configured A2A and ACP agents, reachability, `enabled` status, descriptions, and skills. Set `refresh=true` to re-fetch cached agent cards.
-- `a2a_send_message(agent, message, task_id?, context_id?, timeout_s=60, provider?)` — Send a prompt to an agent or continue an existing task.
-- `a2a_get_task(agent, task_id)` — Fetch the current state and output of a previously started A2A or ACP task.
+- `a2a_send_message(agent, message, task_id?, context_id?, timeout_s=60, provider?)` — Send a prompt to an agent or continue an existing task. When output exceeds `AGENT_BRIDGE_MAX_OUTPUT_CHARS`, saves the full text and returns `artifact_id`.
+- `a2a_get_task(agent, task_id)` — Fetch the current state and output of a previously started A2A or ACP task (persisted in SQLite when `AGENT_BRIDGE_DASHBOARD=1`).
 - `a2a_wait_task(agent, task_id, timeout_s=60, poll_interval_s=1.0)` — Block until a running A2A or ACP task finishes, requests input, or `timeout_s` elapses (uses adaptive backoff up to `poll_interval_s`).
+- `a2a_get_artifact(artifact_id, offset=0, limit=16000)` — Read a paginated slice of a locally saved artifact or oversized agent output.
 - `a2a_cancel_task(agent, task_id)` — Cancel a running task that is no longer needed.
-- `a2a_route_message(capability, message, project?, timeout_s=60)` — Start a new task on a matching configured agent. Use its returned name for subsequent calls.
+- `a2a_route_message(capability, message, project?, timeout_s=60, prefer="cost", max_usd_per_million?)` — Start a new task on a matching configured agent sorted by `cost` or `latency`, with optional spend cap.
 - `a2a_broadcast(agents, message, timeout_s=60)` — Send the same prompt concurrently to **2–8 unique agents**. Partial failures are isolated per agent and all tasks share a `group_id` for side-by-side comparison on the dashboard. Optionally cap fan-out concurrency with `AGENT_BRIDGE_MAX_CONCURRENCY`.
 - `a2a_manage_sessions(close_context_id?)` — List this bridge's ACP sessions or close one. Resume an idle session with `a2a_send_message` and its `context_id`. Lightweight ACP session metadata persists in SQLite (`/api/acp/sessions/history`).
-- `a2a_run_workflow(agents?, message?, workflow_id?, timeout_s=60)` — Share the goal and previous reply with each trusted participant in order. If paused, resolve required input and call `a2a_run_workflow(workflow_id=...)` to continue.
-- `a2a_add_agent(name, url, headers?, persist=true)` — Register a new A2A agent by base URL (verifies its agent card first; supports `${ENV_VAR}` header interpolation in config).
+- `a2a_run_workflow(agents?, message?, workflow_id?, timeout_s=60, synthesizer?)` — Share the goal and previous reply with each trusted participant in order, or pass `synthesizer` to fan out concurrently and synthesize replies. Paused workflows persist in SQLite when `AGENT_BRIDGE_DASHBOARD=1`.
+- `a2a_add_agent(name, url, headers?, persist=true)` — Register a new A2A agent by base URL (verifies its agent card first; rejects unsafe schemes and cloud metadata endpoints; supports `${ENV_VAR}` header interpolation in config).
 
 ## Related CLI, Security & Dashboard Features
 
@@ -61,8 +62,8 @@ If `agent-bridge` is unavailable or `a2a_list_agents` returns no `enabled: true`
 - **Dashboard observability:** Per-task `duration_ms`, `tool_calls`, `token_delta`, and `group_id` side-by-side view for `a2a_broadcast`. Set `AGENT_BRIDGE_DASHBOARD=1` on bridge processes whose activity should appear in the dashboard.
 - **Permission grants (ACP):** Dashboard supports `Allow once`, `Reject once`, session-scoped TTL read-only grants (`Allow read (10m)`), and `Revoke grants`.
 - **Security & redaction:** `${ENV_VAR}` header interpolation in `agents.json`, opt-in `AGENT_BRIDGE_REDACT=1` masking on dashboard REST/SSE outputs, and opt-in `AGENT_BRIDGE_DASHBOARD_LOCAL_ORIGINS` (loopback `localhost`/`*.localhost` only, token required, proxy headers rejected).
-- **Shared HTTP MCP transport:** Optional `AGENT_BRIDGE_TRANSPORT=http` (default `stdio`) on `127.0.0.1:9200/mcp`; non-loopback binds require `AGENT_BRIDGE_MCP_TOKEN`.
-- **Output size cap:** `AGENT_BRIDGE_MAX_OUTPUT_CHARS` (default `200000`, `0` disables) truncates oversized A2A replies with a clear suffix to protect caller context windows.
+- **Shared HTTP MCP transport:** Optional `AGENT_BRIDGE_TRANSPORT=http` (default `stdio`) on `127.0.0.1:9200/mcp`; non-loopback binds require `AGENT_BRIDGE_MCP_TOKEN` or named `AGENT_BRIDGE_MCP_TOKENS`. Optional `AGENT_BRIDGE_MCP_RATE_LIMIT` caps requests per minute per client/IP.
+- **Output cap, artifacts, tasks & tracing:** `AGENT_BRIDGE_MAX_OUTPUT_CHARS` (default `200000`, `0` disables), `AGENT_BRIDGE_ARTIFACT_DIR`, opt-in `AGENT_BRIDGE_MCP_TASKS=1` (`io.modelcontextprotocol/tasks` mapping), and opt-in `AGENT_BRIDGE_OTEL=1` (OpenTelemetry spans).
 - **Copilot A2A fast mode:** Optional `COPILOT_DISABLE_BUILTIN_MCPS=1` on `examples/run_copilot_main_dev.py` skips built-in GitHub MCP startup and tool schemas for lower latency and fewer input tokens.
 
 ## Procedure

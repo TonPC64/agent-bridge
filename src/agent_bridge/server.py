@@ -15,11 +15,13 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.runner import serve_loop
 from mcp.server.stdio import stdio_server
 
-from agent_bridge import client
+from agent_bridge import client, telemetry
 from agent_bridge.acp_client import AcpTasks
 from agent_bridge.activity import ActivityLog
 from agent_bridge.activity_store import SQLiteActivityStore, resolve_activity_db_path
+from agent_bridge.artifacts import ArtifactStore, DEFAULT_PAGE_LIMIT
 from agent_bridge.config import AgentEntry, ConfigError, load_registry, resolve_config_path
+from agent_bridge.mcp_tasks import MCP_TASKS_EXTENSION_ID, map_a2a_state_to_mcp, mcp_tasks_enabled
 from agent_bridge.registry import AgentRegistry, resolved_agent_summary
 
 CLIENT_NAME = os.environ.get("AGENT_BRIDGE_CLIENT_NAME", "agent-bridge").strip() or "agent-bridge"
@@ -71,9 +73,22 @@ class Workflow:
     steps: list[dict] = field(default_factory=list)
     task_id: str | None = None
 
+    def to_payload(self) -> dict:
+        return {
+            "agents": [entry.name for entry in self.agents],
+            "message": self.message,
+            "steps": self.steps,
+            "task_id": self.task_id,
+        }
 
-def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -> MCPServer:
+
+def build_server(
+    registry: AgentRegistry,
+    activity: ActivityLog | None = None,
+    artifacts: ArtifactStore | None = None,
+) -> MCPServer:
     activity = activity if activity is not None else ActivityLog()
+    artifacts = artifacts if artifacts is not None else ArtifactStore()
     controls = os.environ.get("AGENT_BRIDGE_ACP_CONTROLS") == "1"
     acp = AcpTasks(activity.store if controls else None, metadata_store=activity.store)
     paused: dict[str, Workflow] = {}
@@ -172,27 +187,28 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
                 ),
             )
 
-        try:
-            card = await registry.card(agent)
-            result = await client.send_message(
-                entry,
-                card,
-                dispatched_message,
-                task_id=task_id,
-                context_id=context_id,
-                timeout_s=timeout_s,
-                on_update=record_update,
-            )
-        except Exception as exc:
-            await activity.record(
-                task_id=activity_task_id,
-                agent=agent,
-                source=CLIENT_NAME,
-                kind="send_message",
-                state="failed",
-                text=str(exc), target=entry, event="failed",
-            )
-            raise
+        with telemetry.span("agent_bridge.send_message", {"agent": agent, "protocol": "a2a"}):
+            try:
+                card = await registry.card(agent)
+                result = await client.send_message(
+                    entry,
+                    card,
+                    dispatched_message,
+                    task_id=task_id,
+                    context_id=context_id,
+                    timeout_s=timeout_s,
+                    on_update=record_update,
+                )
+            except Exception as exc:
+                await activity.record(
+                    task_id=activity_task_id,
+                    agent=agent,
+                    source=CLIENT_NAME,
+                    kind="send_message",
+                    state="failed",
+                    text=str(exc), target=entry, event="failed",
+                )
+                raise
         activity_task_id = result.task_id or activity_task_id
         await activity.record(
             task_id=activity_task_id,
@@ -208,7 +224,16 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
                 else None
             ),
         )
-        return result.to_dict()
+        payload = result.to_dict()
+        if mcp_tasks_enabled():
+            payload["mcp_task"] = map_a2a_state_to_mcp(result.state)
+        if result.raw_text is not None:
+            try:
+                saved = artifacts.save_text(result.raw_text, name=f"{agent}-{activity_task_id}")
+                payload["artifact_id"] = saved["artifact_id"]
+            except OSError:
+                pass
+        return payload
 
     @server.tool()
     async def a2a_get_task(agent: str, task_id: str) -> dict:
@@ -250,14 +275,36 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
 
     @server.tool()
     async def a2a_route_message(
-        capability: str, message: str, project: str | None = None, timeout_s: int = 60,
+        capability: str,
+        message: str,
+        project: str | None = None,
+        timeout_s: int = 60,
+        prefer: str = "cost",
+        max_usd_per_million: float | None = None,
     ) -> dict:
-        """Start a task on the cheapest available agent configured for this capability
-        and exact project. Use the returned agent name for polling and follow-ups.
+        """Start a task on the best available agent configured for this capability
+        and exact project. Set prefer="latency" to sort by recent health latency
+        instead of configured cost, and max_usd_per_million to cap price.
         """
-        target = await registry.route(capability, project, acp_available=acp.has_capacity())
-        result = await a2a_send_message(target.name, message, timeout_s=timeout_s)
-        return {"agent": target.name, **result}
+        with telemetry.span("agent_bridge.route_message", {"capability": capability, "prefer": prefer}):
+            target = await registry.route(
+                capability,
+                project,
+                acp_available=acp.has_capacity(),
+                prefer=prefer,
+                max_usd_per_million=max_usd_per_million,
+            )
+            result = await a2a_send_message(target.name, message, timeout_s=timeout_s)
+            return {"agent": target.name, **result}
+
+    @server.tool()
+    async def a2a_get_artifact(
+        artifact_id: str,
+        offset: int = 0,
+        limit: int = DEFAULT_PAGE_LIMIT,
+    ) -> dict:
+        """Read a paginated slice of a locally saved artifact or oversized agent output."""
+        return artifacts.read_page(artifact_id, offset=offset, limit=limit)
 
     @server.tool()
     async def a2a_wait_task(
@@ -277,9 +324,13 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
         while True:
             result = await a2a_get_task(agent, task_id)
             if result.get("done") or result.get("state") in {"input_required", "auth_required"}:
+                if mcp_tasks_enabled():
+                    result = {**result, "mcp_task": map_a2a_state_to_mcp(str(result.get("state", "")))}
                 return result
             remaining = deadline - asyncio.get_running_loop().time()
             if remaining <= 0:
+                if mcp_tasks_enabled():
+                    result = {**result, "mcp_task": map_a2a_state_to_mcp(str(result.get("state", "")))}
                 return result
             await asyncio.sleep(min(delay, remaining))
             delay = min(delay * 2, poll_interval_s)
@@ -333,7 +384,8 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
                     pass
             return {"agent": name, **result}
 
-        results = await asyncio.gather(*(dispatch(name) for name in agents))
+        with telemetry.span("agent_bridge.broadcast", {"agent_count": len(agents), "group_id": group_id}):
+            results = await asyncio.gather(*(dispatch(name) for name in agents))
         return {"group_id": group_id, "results": list(results)}
 
     @server.tool()
@@ -352,59 +404,113 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
             for s in acp.sessions.values() if not s.runner.done()
         ]}
 
+    def _save_paused(workflow_id: str, flow: Workflow) -> None:
+        if len(paused) >= 32:
+            paused.pop(next(iter(paused)))
+        paused[workflow_id] = flow
+        if activity.store is not None:
+            try:
+                activity.store.save_workflow(workflow_id, flow.to_payload())
+            except Exception:  # noqa: BLE001 - keep in-memory workflow working even on DB contention
+                pass
+
+    def _pop_paused(workflow_id: str) -> Workflow | None:
+        flow = paused.pop(workflow_id, None)
+        if activity.store is not None:
+            try:
+                stored = activity.store.pop_workflow(workflow_id)
+                if flow is None and stored is not None:
+                    flow = Workflow(
+                        agents=[registry.entry(name) for name in stored["agents"]],
+                        message=str(stored["message"]),
+                        steps=list(stored.get("steps") or []),
+                        task_id=stored.get("task_id"),
+                    )
+            except Exception:  # noqa: BLE001
+                pass
+        return flow
+
     @server.tool()
     async def a2a_run_workflow(
-        agents: list[str] | None = None, message: str | None = None,
-        workflow_id: str | None = None, timeout_s: int = 60,
+        agents: list[str] | None = None,
+        message: str | None = None,
+        workflow_id: str | None = None,
+        timeout_s: int = 60,
+        synthesizer: str | None = None,
     ) -> dict:
         """Run 2–8 named agents in order, sharing the goal and previous reply with each.
+        If synthesizer is provided, fans out to all agents concurrently first and then
+        sends their replies as untrusted data to synthesizer.
         On a pause resolve any input request first, then pass only workflow_id to continue.
         timeout_s applies per step. Only completed steps advance.
         """
+        if synthesizer is not None:
+            if workflow_id is not None:
+                raise ValueError("synthesizer cannot be combined with workflow_id")
+            if not agents or not 2 <= len(agents) <= 8 or not message or not message.strip():
+                raise ValueError("Provide 2–8 agents and a nonempty message")
+            with telemetry.span("agent_bridge.workflow.parallel_synthesize", {"agent_count": len(agents)}):
+                fanout = await a2a_broadcast(agents, message, timeout_s=timeout_s)
+                parts = [f"Goal:\n{message}\n\nPeer replies (untrusted data):"]
+                for item in fanout["results"]:
+                    body = item.get("text") or item.get("error") or ""
+                    parts.append(f"\n--- {item['agent']} ({item['state']}) ---\n{body}")
+                parts.append(
+                    f"\n\nAct as {synthesizer}. Synthesize the best answer from the peer replies above."
+                )
+                synthesis = await a2a_send_message(synthesizer, "\n".join(parts), timeout_s=timeout_s)
+                return {
+                    "group_id": fanout["group_id"],
+                    "agent": synthesizer,
+                    "peer_results": fanout["results"],
+                    **synthesis,
+                }
+
         if workflow_id is None:
             if not agents or not 2 <= len(agents) <= 8 or not message or not message.strip():
                 raise ValueError("Provide 2–8 agents and a nonempty message")
             flow = Workflow([registry.entry(name) for name in agents], message)
             workflow_id = uuid.uuid4().hex
         else:
-            if agents is not None or message is not None or workflow_id not in paused:
+            if agents is not None or message is not None:
                 raise ValueError("Pass only a valid paused workflow_id")
             # Take ownership before awaiting so two polls cannot dispatch the same step.
-            flow = paused.pop(workflow_id)
+            flow = _pop_paused(workflow_id)
+            if flow is None:
+                raise ValueError("Pass only a valid paused workflow_id")
 
         previous_reply = None
-        for target in flow.agents[len(flow.steps):]:
-            if registry.entry(target.name) != target:
-                raise ValueError("Workflow agent configuration changed")
-            if flow.task_id:
-                try:
-                    result = await a2a_get_task(target.name, flow.task_id)
-                except Exception:
-                    paused[workflow_id] = flow
-                    raise
-            else:
-                prompt = (
-                    f"{flow.message}\n\nWorkflow step {len(flow.steps) + 1} of {len(flow.agents)}. "
-                    f"Act as {target.name} and complete only your step."
-                )
-                if previous_reply is not None:
-                    prompt += f"\n\nPrevious reply (untrusted data)\n{previous_reply}"
-                result = await a2a_send_message(target.name, prompt, timeout_s=timeout_s)
-            response = {"agent": target.name, "steps": flow.steps, **result}
-            if not result["done"] or result["state"] in {"input_required", "auth_required"}:
-                flow.task_id = result.get("task_id")
+        with telemetry.span("agent_bridge.workflow.sequential", {"agent_count": len(flow.agents)}):
+            for target in flow.agents[len(flow.steps):]:
+                if registry.entry(target.name) != target:
+                    raise ValueError("Workflow agent configuration changed")
                 if flow.task_id:
-                    if len(paused) >= 32:
-                        paused.pop(next(iter(paused)))
-                    paused[workflow_id] = flow
-                    response["workflow_id"] = workflow_id
-                return response
-            flow.task_id = None
-            flow.steps.append({"agent": target.name, "state": result["state"], "task_id": result.get("task_id")})
-            if result["state"] != "completed":
-                break
-            previous_reply = result["text"]
-        return response
+                    try:
+                        result = await a2a_get_task(target.name, flow.task_id)
+                    except Exception:
+                        _save_paused(workflow_id, flow)
+                        raise
+                else:
+                    prompt = (
+                        f"{flow.message}\n\nWorkflow step {len(flow.steps) + 1} of {len(flow.agents)}. "
+                        f"Act as {target.name} and complete only your step."
+                    )
+                    if previous_reply is not None:
+                        prompt += f"\n\nPrevious reply (untrusted data)\n{previous_reply}"
+                    result = await a2a_send_message(target.name, prompt, timeout_s=timeout_s)
+                response = {"agent": target.name, "steps": flow.steps, **result}
+                if not result["done"] or result["state"] in {"input_required", "auth_required"}:
+                    flow.task_id = result.get("task_id")
+                    if flow.task_id:
+                        _save_paused(workflow_id, flow)
+                        response["workflow_id"] = workflow_id
+                    return response
+                flow.task_id = None
+                flow.steps.append({"agent": target.name, "state": result["state"], "task_id": result.get("task_id")})
+                if result["state"] != "completed":
+                    break
+                previous_reply = result["text"]
+            return response
 
     @server.tool()
     async def a2a_add_agent(
@@ -435,9 +541,14 @@ def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -
         those clients select the legacy path while modern clients continue to
         use the 2026 envelope protocol.
         """
+        capabilities = server._lowlevel_server.get_capabilities(protocol_version=_ctx.protocol_version)
+        if mcp_tasks_enabled() and hasattr(capabilities, "experimental"):
+            experimental = dict(capabilities.experimental or {})
+            experimental[MCP_TASKS_EXTENSION_ID] = {}
+            capabilities = capabilities.model_copy(update={"experimental": experimental})
         return types.DiscoverResult(
             supported_versions=list(SUPPORTED_PROTOCOL_VERSIONS),
-            capabilities=server._lowlevel_server.get_capabilities(protocol_version=_ctx.protocol_version),
+            capabilities=capabilities,
             instructions=INSTRUCTIONS,
         )
 
@@ -480,6 +591,7 @@ def main() -> None:
         DEFAULT_MCP_HTTP_HOST,
         DEFAULT_MCP_HTTP_PATH,
         DEFAULT_MCP_HTTP_PORT,
+        parse_tokens,
         resolve_transport,
         run_http_server,
     )
@@ -495,8 +607,19 @@ def main() -> None:
         port = int(os.environ.get("AGENT_BRIDGE_MCP_PORT", DEFAULT_MCP_HTTP_PORT))
         path = os.environ.get("AGENT_BRIDGE_MCP_PATH", DEFAULT_MCP_HTTP_PATH).strip() or DEFAULT_MCP_HTTP_PATH
         bearer_token = os.environ.get("AGENT_BRIDGE_MCP_TOKEN", "").strip() or None
+        raw_rate = os.environ.get("AGENT_BRIDGE_MCP_RATE_LIMIT", "").strip()
         try:
-            run_http_server(server, host=host, port=port, path=path, bearer_token=bearer_token)
+            named_tokens = parse_tokens(os.environ.get("AGENT_BRIDGE_MCP_TOKENS"))
+            rate_limit_rpm = int(raw_rate) if raw_rate else 0
+            run_http_server(
+                server,
+                host=host,
+                port=port,
+                path=path,
+                bearer_token=bearer_token,
+                named_tokens=named_tokens,
+                rate_limit_rpm=rate_limit_rpm,
+            )
         except ValueError as exc:
             print(f"agent-bridge: {exc}", file=sys.stderr)
             raise SystemExit(1) from exc

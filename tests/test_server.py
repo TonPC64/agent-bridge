@@ -25,6 +25,7 @@ EXPECTED_TOOLS = {
     "a2a_run_workflow",
     "a2a_wait_task",
     "a2a_broadcast",
+    "a2a_get_artifact",
 }
 
 

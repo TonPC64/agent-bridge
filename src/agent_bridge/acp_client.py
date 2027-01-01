@@ -372,15 +372,42 @@ class AcpTasks:
 
     def get(self, agent: str, task_id: str) -> A2AResult:
         item = self.history.get(task_id)
-        if not item or item[0] != agent:
-            raise ValueError("Unknown ACP task")
-        return item[1]
+        if item and item[0] == agent:
+            return item[1]
+        if self.metadata_store is not None:
+            with suppress(sqlite3.Error):
+                row = self.metadata_store.get_acp_task(agent, task_id)
+                if row is not None:
+                    return A2AResult(
+                        state=row["state"],
+                        text=row["text"],
+                        task_id=row["task_id"],
+                        context_id=row["context_id"],
+                        done=row["done"],
+                        usage=row["usage"],
+                    )
+        raise ValueError("Unknown ACP task")
+
+    def _persist_result(self, agent: str, result: A2AResult) -> None:
+        if self.metadata_store is None or not result.task_id:
+            return
+        with suppress(sqlite3.Error):
+            self.metadata_store.save_acp_task(
+                task_id=result.task_id,
+                agent=agent,
+                state=result.state,
+                text=result.text,
+                context_id=result.context_id,
+                done=result.done,
+                usage=result.usage,
+            )
 
     async def cancel(self, agent: str, task_id: str) -> A2AResult:
         result = self.get(agent, task_id)
         session = self.sessions.get(result.context_id)
         if session and session.result is result and result.state in {"working", "input_required"}:
             await session.close()
+        self._persist_result(agent, result)
         return result
 
     async def close(self):
@@ -451,4 +478,5 @@ class AcpTasks:
             raise
         except TimeoutError:
             pass  # The MCP caller can poll while this turn continues.
+        self._persist_result(entry.name, result)
         return result
