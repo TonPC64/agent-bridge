@@ -523,6 +523,7 @@ Each MCP host (Claude, Hermes, Codex) can set `AGENT_BRIDGE_CLIENT_NAME` to its 
 | `AGENT_BRIDGE_TRANSPORT` | `stdio` | MCP transport: `stdio` or `http` (Streamable HTTP) |
 | `AGENT_BRIDGE_MCP_HOST` | `127.0.0.1` | Bind host for `AGENT_BRIDGE_TRANSPORT=http` |
 | `AGENT_BRIDGE_MCP_PORT` | `9200` | Bind port for `AGENT_BRIDGE_TRANSPORT=http` |
+| `AGENT_BRIDGE_MCP_PATH` | `/mcp` | Endpoint path for `AGENT_BRIDGE_TRANSPORT=http` |
 | `AGENT_BRIDGE_MCP_TOKEN` | unset | Bearer token required for non-loopback `http` MCP binds |
 | `AGENT_BRIDGE_MCP_TOKENS` | unset | Named per-client tokens (`client:token,...` or JSON map) for Streamable HTTP |
 | `AGENT_BRIDGE_MCP_RATE_LIMIT` | unset (`0` = off) | Optional requests-per-minute limit per client/IP on Streamable HTTP |
