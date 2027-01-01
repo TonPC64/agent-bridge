@@ -382,3 +382,13 @@ async def test_consume_stream_throttles_working_updates_and_flushes_terminal():
     assert len(updates) == 2
     assert updates[0][0] == "working"
     assert updates[1] == ("completed", "final-answer")
+
+
+def test_cap_output_truncates_and_respects_zero(monkeypatch):
+    from agent_bridge.client import cap_output
+
+    monkeypatch.setenv("AGENT_BRIDGE_MAX_OUTPUT_CHARS", "10")
+    capped = cap_output("0123456789abcdef")
+    assert capped.startswith("0123456789\n\n[truncated 6 chars;")
+    monkeypatch.setenv("AGENT_BRIDGE_MAX_OUTPUT_CHARS", "0")
+    assert cap_output("0123456789abcdef") == "0123456789abcdef"

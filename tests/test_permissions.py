@@ -95,3 +95,18 @@ def test_parse_registry_validates_permission_allowlist(monkeypatch, tmp_path):
                 }
             },
         )
+
+
+def test_is_safe_read_only_enforces_structured_kind():
+    assert is_safe_read_only("read_file src/app.py", kind="read") is True
+    assert is_safe_read_only("search foo", kind="search") is True
+    # Non-read kinds are denied even if the title looks like a read.
+    assert is_safe_read_only("read_file src/app.py", kind="execute") is False
+    assert is_safe_read_only("read_file src/app.py", kind="edit") is False
+    assert is_safe_read_only("read_file src/app.py", kind="delete") is False
+    assert is_safe_read_only("read_file src/app.py", kind="other") is False
+
+    store = SessionPermissionStore()
+    store.grant_read_only(ttl_seconds=60.0)
+    assert store.is_allowed("read_file src/app.py", kind="read") is True
+    assert store.is_allowed("read_file src/app.py", kind="execute") is False

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import threading
 import time
 from collections.abc import Awaitable, Callable
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from queue import Queue
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from a2a.client import A2ACardResolver
@@ -88,6 +90,31 @@ def _read_instructions(path: str | None) -> dict | None:
     except (OSError, UnicodeError) as exc:
         return {"path": str(file), "error": str(exc)}
     return {"path": str(file), "text": text[:MAX_INSTRUCTIONS_CHARS], "truncated": len(text) > MAX_INSTRUCTIONS_CHARS}
+
+
+_BLOCKED_METADATA_HOSTS = frozenset({
+    "metadata.google.internal",
+    "metadata.goog",
+    "instance-data",
+})
+
+
+def validate_agent_url(url: str) -> None:
+    """Reject non-HTTP(S) schemes and cloud metadata / link-local endpoints."""
+    parsed = urlsplit(url.strip())
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("Agent URL must be an http:// or https:// URL with a hostname")
+    host = parsed.hostname.strip().lower().strip("[]")
+    if host in _BLOCKED_METADATA_HOSTS:
+        raise ValueError(f"Agent URL host {host!r} is not allowed")
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    if addr.is_link_local or addr.is_unspecified or addr.is_multicast:
+        raise ValueError(f"Agent URL address {host!r} is not allowed")
 
 
 async def fetch_card_over_http(entry: AgentEntry) -> AgentCard:
@@ -265,6 +292,7 @@ class AgentRegistry:
                 raise ValueError("Cannot replace a trusted agent through MCP")
         if entry.is_acp:
             raise ValueError("Configure local ACP agents in the trusted registry file")
+        validate_agent_url(entry.url)
         card = await self._fetch_one(entry)
 
         if persist and self._registry.path is not None:

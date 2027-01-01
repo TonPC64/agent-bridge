@@ -322,9 +322,11 @@ configuration.
 | `a2a_list_agents` | List agents with skills and reachability |
 | `a2a_send_message` | Send a message; continue a task with `task_id` |
 | `a2a_get_task` | Poll a task started earlier |
+| `a2a_wait_task` | Wait until a running task finishes, requests input, or times out |
 | `a2a_cancel_task` | Cancel a running task |
 | `a2a_add_agent` | Register an agent by URL |
 | `a2a_route_message` | Pick an available agent by capability, project and configured rates |
+| `a2a_broadcast` | Send the same prompt concurrently to 2–8 unique agents with a shared `group_id` |
 | `a2a_manage_sessions` | List local sessions or stop one with `close_context_id`. Resume via `a2a_send_message(context_id=...)` |
 | `a2a_run_workflow` | Run an ordered list of agents or resume a paused workflow |
 
@@ -515,6 +517,15 @@ Each MCP host (Claude, Hermes, Codex) can set `AGENT_BRIDGE_CLIENT_NAME` to its 
 | `AGENT_BRIDGE_DASHBOARD_HOST` | `127.0.0.1` | Dashboard bind address |
 | `AGENT_BRIDGE_DASHBOARD_PORT` | `9100` | Dashboard port |
 | `AGENT_BRIDGE_DASHBOARD_TOKEN` | unset (off) | Optional bearer token that protects the dashboard and API |
+| `AGENT_BRIDGE_DASHBOARD_LOCAL_ORIGINS` | unset (off) | Opt-in sign-in-free access on local `localhost`/`*.localhost` origins (token required, proxy headers rejected) |
+| `AGENT_BRIDGE_REDACT` | unset (off) | Set to `1` to mask common secrets/emails in dashboard REST/SSE outputs |
+| `AGENT_BRIDGE_TRANSPORT` | `stdio` | MCP transport: `stdio` or `http` (Streamable HTTP) |
+| `AGENT_BRIDGE_MCP_HOST` | `127.0.0.1` | Bind host for `AGENT_BRIDGE_TRANSPORT=http` |
+| `AGENT_BRIDGE_MCP_PORT` | `9200` | Bind port for `AGENT_BRIDGE_TRANSPORT=http` |
+| `AGENT_BRIDGE_MCP_TOKEN` | unset | Bearer token required for non-loopback `http` MCP binds |
+| `AGENT_BRIDGE_MAX_CONCURRENCY` | unset (0 = unlimited) | Optional concurrency cap for `a2a_broadcast` fan-out |
+| `AGENT_BRIDGE_MAX_OUTPUT_CHARS` | `200000` | Truncate oversized A2A replies (`0` disables capping) |
+| `COPILOT_DISABLE_BUILTIN_MCPS` | unset (off) | Optional fast mode on `examples/run_copilot_main_dev.py` |
 | `AGENT_BRIDGE_HERMES_AUDIT` | unset | Read-only override for Hermes' `a2a_audit.jsonl` |
 | `HERMES_HOME` | unset | Used to find `$HERMES_HOME/a2a_audit.jsonl` when no override is set |
 

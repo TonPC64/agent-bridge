@@ -141,6 +141,29 @@ def _reported_usage(payload) -> dict[str, int] | None:
     return None
 
 
+DEFAULT_MAX_OUTPUT_CHARS = 200_000
+
+
+def _resolve_max_output_chars() -> int:
+    raw = os.environ.get("AGENT_BRIDGE_MAX_OUTPUT_CHARS", "").strip()
+    if not raw:
+        return DEFAULT_MAX_OUTPUT_CHARS
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_MAX_OUTPUT_CHARS
+    return max(0, value)
+
+
+def cap_output(text: str, max_chars: int | None = None) -> str:
+    """Truncate oversized agent output with a clear suffix. ``0`` disables capping."""
+    limit = _resolve_max_output_chars() if max_chars is None else max_chars
+    if limit <= 0 or len(text) <= limit:
+        return text
+    omitted = len(text) - limit
+    return f"{text[:limit]}\n\n[truncated {omitted} chars; raise AGENT_BRIDGE_MAX_OUTPUT_CHARS to view more]"
+
+
 def _task_result(task: Task) -> A2AResult:
     text = _message_text(task.status.message) if task.status.HasField("message") else ""
     if not text:
@@ -154,7 +177,7 @@ def _task_result(task: Task) -> A2AResult:
 
     return A2AResult(
         state=state_name(task.status.state),
-        text=text,
+        text=cap_output(text),
         task_id=task.id or None,
         context_id=task.context_id or None,
         done=is_done(task.status.state),
@@ -302,7 +325,7 @@ async def consume_stream(
 
     return A2AResult(
         state=state_name(state),
-        text=current_text(),
+        text=cap_output(current_text()),
         task_id=task_id,
         context_id=context_id,
         done=is_done(state),

@@ -37,12 +37,21 @@ _UNSAFE_PATTERN = re.compile(
 )
 
 
-def is_safe_read_only(title: str) -> bool:
+_SAFE_READ_KINDS = frozenset({"read", "search"})
+
+
+def is_safe_read_only(title: str, kind: str | None = None) -> bool:
     """Return True only for conservatively recognized read-only tool requests.
 
-    Unknown, write, shell, or destructive actions always return False so they
-    remain gated on explicit per-task approval.
+    When structured ACP ``kind`` metadata is present, only ``read`` and
+    ``search`` are eligible; any other kind is immediately denied even if the
+    title looks read-only. Unknown, write, shell, or destructive actions always
+    return False so they remain gated on explicit per-task approval.
     """
+    if kind is not None:
+        normalized_kind = kind.strip().lower()
+        if normalized_kind and normalized_kind not in _SAFE_READ_KINDS:
+            return False
     normalized = title.strip().lower()
     if not normalized or "\n" in normalized or "\r" in normalized:
         return False
@@ -86,10 +95,11 @@ class SessionPermissionStore:
         title: str,
         allowlist: tuple[str, ...] = (),
         *,
+        kind: str | None = None,
         now: float | None = None,
     ) -> bool:
         """Check whether a safe read-only action is covered by an active grant or allowlist."""
-        if not is_safe_read_only(title):
+        if not is_safe_read_only(title, kind=kind):
             return False
         normalized = title.strip().lower()
         for entry in allowlist:

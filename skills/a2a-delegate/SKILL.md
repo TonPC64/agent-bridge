@@ -62,6 +62,7 @@ If `agent-bridge` is unavailable or `a2a_list_agents` returns no `enabled: true`
 - **Permission grants (ACP):** Dashboard supports `Allow once`, `Reject once`, session-scoped TTL read-only grants (`Allow read (10m)`), and `Revoke grants`.
 - **Security & redaction:** `${ENV_VAR}` header interpolation in `agents.json`, opt-in `AGENT_BRIDGE_REDACT=1` masking on dashboard REST/SSE outputs, and opt-in `AGENT_BRIDGE_DASHBOARD_LOCAL_ORIGINS` (loopback `localhost`/`*.localhost` only, token required, proxy headers rejected).
 - **Shared HTTP MCP transport:** Optional `AGENT_BRIDGE_TRANSPORT=http` (default `stdio`) on `127.0.0.1:9200/mcp`; non-loopback binds require `AGENT_BRIDGE_MCP_TOKEN`.
+- **Output size cap:** `AGENT_BRIDGE_MAX_OUTPUT_CHARS` (default `200000`, `0` disables) truncates oversized A2A replies with a clear suffix to protect caller context windows.
 - **Copilot A2A fast mode:** Optional `COPILOT_DISABLE_BUILTIN_MCPS=1` on `examples/run_copilot_main_dev.py` skips built-in GitHub MCP startup and tool schemas for lower latency and fewer input tokens.
 
 ## Procedure

@@ -200,3 +200,28 @@ async def test_registry_card_deduplicates_concurrent_fetches():
     c1, c2, c3 = await asyncio.gather(reg.card("a"), reg.card("a"), reg.card("a"))
     assert calls == 1
     assert c1 is c2 is c3
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "file:///etc/passwd",
+        "ftp://example.com",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://metadata.google.internal/computeMetadata/v1/",
+        "http://0.0.0.0:9000",
+        "http://[::]:9000",
+    ],
+)
+async def test_add_rejects_unsafe_urls(tmp_path, bad_url):
+    called = False
+
+    async def fetch(entry):
+        nonlocal called
+        called = True
+        return make_card(entry.name)
+
+    reg = AgentRegistry(Registry(path=tmp_path / "agents.json", agents={}), fetch_card=fetch)
+    with pytest.raises(ValueError):
+        await reg.add("bad", bad_url, None, persist=False)
+    assert called is False

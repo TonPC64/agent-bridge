@@ -379,3 +379,20 @@ async def test_custom_examples_over_stdio(bridge, tmp_path):
         assert ("load_registry" in result["text"]) == (decision == "allow_once")
         events = {step["event"] for step in (await activity.list())[0].details["timeline"]}
         assert {"plan", "tool_call", "input_required", "tool_call_update", "agent_message_chunk"} <= events
+
+
+def test_format_stderr_tail_redacts_and_truncates():
+    raw = b"auth failed\nAuthorization: Bearer supersecretvalue123456\n" + b"x" * 300
+    formatted = acp_client.format_stderr_tail(raw)
+    assert "supersecretvalue123456" not in formatted
+    assert len(formatted) <= acp_client.MAX_STDERR_PREVIEW_CHARS
+
+
+async def test_session_metadata_persists_without_controls(bridge):
+    call, activity, _ = bridge
+    result = await call(message="world")
+    assert result["state"] == "completed"
+    # Give the background monitor task one beat to flush metadata if needed.
+    await asyncio.sleep(0.1)
+    sessions = activity.store.list_sessions()
+    assert any(s["context_id"] == result["context_id"] for s in sessions)

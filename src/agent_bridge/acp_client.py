@@ -18,6 +18,7 @@ from agent_bridge.activity_store import SQLiteActivityStore
 from agent_bridge.client import A2AResult
 from agent_bridge.config import MAX_INSTRUCTIONS_CHARS, AgentEntry, read_instructions
 from agent_bridge.permissions import DEFAULT_READ_GRANT_TTL_S, SessionPermissionStore, is_safe_read_only
+from agent_bridge.redaction import redact_secrets
 from agent_bridge.usage import token_usage
 
 COMMANDS = {
@@ -68,6 +69,17 @@ def local_card(entry: AgentEntry) -> AgentCard:
 
 IDLE_SECONDS = 600
 MAX_SESSIONS = 8
+MAX_STDERR_TAIL_BYTES = 2048
+MAX_STDERR_PREVIEW_CHARS = 240
+
+
+def format_stderr_tail(data: bytes) -> str:
+    """Decode, redact, collapse whitespace, and truncate captured ACP stderr."""
+    text = data.decode("utf-8", errors="replace")
+    text = redact_secrets(" ".join(text.split()))
+    if len(text) > MAX_STDERR_PREVIEW_CHARS:
+        text = text[-MAX_STDERR_PREVIEW_CHARS:]
+    return text
 
 
 def _first_prompt(entry: AgentEntry, message: str) -> str:
@@ -95,6 +107,8 @@ class Session:
         self.pending = asyncio.Event()
         self.permission: asyncio.Future[str] | None = None
         self.permission_title = ""
+        self.permission_kind: str | None = None
+        self._stderr_tail = bytearray()
         self.grants = SessionPermissionStore()
         self.dashboard_controls = False
         self.connection = None
@@ -163,12 +177,14 @@ class Session:
 
         outcome = schema.DeniedOutcome()
         allow_option = next((o for o in options if o.kind == "allow_once"), None)
+        kind = getattr(tool_call, "kind", None)
         if (self.connection is not None and session_id == self.session_id
                 and self.permission is None and tool_call.title and allow_option):
-            if self.grants.is_allowed(tool_call.title, self.entry.permission_allowlist):
+            if self.grants.is_allowed(tool_call.title, self.entry.permission_allowlist, kind=kind):
                 await self.publish("working", f"Auto-approved read-only action: {tool_call.title}", "permission")
                 return schema.RequestPermissionResponse(outcome=schema.AllowedOutcome(option_id=allow_option.option_id))
             self.permission_title = tool_call.title
+            self.permission_kind = kind
             self.permission = asyncio.get_running_loop().create_future()
             try:
                 hint = ("Review on the authenticated dashboard." if self.dashboard_controls
@@ -180,16 +196,33 @@ class Session:
                     outcome = schema.AllowedOutcome(option_id=option.option_id)
             finally:
                 self.permission = None
+                self.permission_kind = None
         return schema.RequestPermissionResponse(outcome=outcome)
 
+    async def _drain_stderr(self, stream: asyncio.StreamReader | None) -> None:
+        if stream is None:
+            return
+        try:
+            while True:
+                chunk = await stream.read(512)
+                if not chunk:
+                    break
+                self._stderr_tail.extend(chunk)
+                if len(self._stderr_tail) > MAX_STDERR_TAIL_BYTES:
+                    del self._stderr_tail[:-MAX_STDERR_TAIL_BYTES]
+        except Exception:
+            pass
+
     async def run(self) -> None:
+        stderr_task: asyncio.Task | None = None
         try:
             from acp import schema, spawn_agent_process
 
             async with spawn_agent_process(
                 self, *self.command, cwd=self.cwd,
-                transport_kwargs={"stderr": asyncio.subprocess.DEVNULL, "limit": 4 * 1024 * 1024},
-            ) as (conn, _):
+                transport_kwargs={"stderr": asyncio.subprocess.PIPE, "limit": 4 * 1024 * 1024},
+            ) as (conn, proc):
+                stderr_task = asyncio.create_task(self._drain_stderr(getattr(proc, "stderr", None)))
                 async with asyncio.timeout(60):
                     init = await conn.initialize(
                         protocol_version=1,
@@ -233,8 +266,18 @@ class Session:
         except TimeoutError:
             await self.publish("failed", "ACP turn timed out")
         except Exception as exc:
-            # SDK errors can include private command arguments and agent output.
-            await self.publish("failed", f"ACP error ({type(exc).__name__}). Check CLI login and workspace.")
+            # SDK errors can include private command arguments; only include redacted stderr tail.
+            if stderr_task is not None and not stderr_task.done():
+                with suppress(asyncio.TimeoutError, Exception):
+                    await asyncio.wait_for(asyncio.shield(stderr_task), 0.1)
+            detail = format_stderr_tail(bytes(self._stderr_tail))
+            suffix = f" Details: {detail}" if detail else ""
+            await self.publish("failed", f"ACP error ({type(exc).__name__}). Check CLI login and workspace.{suffix}")
+        finally:
+            if stderr_task is not None:
+                stderr_task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await stderr_task
 
     async def close(self) -> None:
         self.idle = False
@@ -252,8 +295,13 @@ class Session:
 class AcpTasks:
     """Each MCP server owns its sessions and a bounded history of turn results."""
 
-    def __init__(self, store: SQLiteActivityStore | None = None):
+    def __init__(
+        self,
+        store: SQLiteActivityStore | None = None,
+        metadata_store: SQLiteActivityStore | None = None,
+    ):
         self.store = store
+        self.metadata_store = metadata_store or store
         self.monitors: set[asyncio.Task] = set()
         self.history: dict[str, tuple[str, A2AResult]] = {}
         self.sessions: dict[str, Session] = {}
@@ -262,8 +310,9 @@ class AcpTasks:
         return len(self.sessions) < MAX_SESSIONS or any(s.idle for s in self.sessions.values())
 
     async def monitor(self, session: Session) -> None:
-        store = self.store
-        assert store is not None
+        controls_store = self.store
+        meta_store = self.metadata_store
+        assert meta_store is not None
         previous = None
         refresh = 0
         try:
@@ -273,12 +322,13 @@ class AcpTasks:
                     if request_id != previous or time.monotonic() >= refresh:
                         result = session.result
                         state = "idle" if session.idle else result.state
-                        store.heartbeat(
-                            session.context_id, request_id, session.entry.name, result.task_id,
-                            state,
-                            session.permission_title if result.state == "input_required" else "",
-                        )
-                        store.save_session(
+                        if controls_store is not None:
+                            controls_store.heartbeat(
+                                session.context_id, request_id, session.entry.name, result.task_id,
+                                state,
+                                session.permission_title if result.state == "input_required" else "",
+                            )
+                        meta_store.save_session(
                             context_id=session.context_id,
                             agent=session.entry.name,
                             cwd=session.cwd,
@@ -288,7 +338,7 @@ class AcpTasks:
                             live=True,
                         )
                         previous, refresh = request_id, time.monotonic() + 5
-                    decision = store.decision(request_id)
+                    decision = controls_store.decision(request_id) if controls_store is not None else None
                     if decision == "close":
                         await session.close()
                         return
@@ -304,7 +354,7 @@ class AcpTasks:
                         resolved = decision
                         label = decision
                         if decision == "allow_read_10m":
-                            if is_safe_read_only(session.permission_title):
+                            if is_safe_read_only(session.permission_title, kind=session.permission_kind):
                                 session.grants.grant_read_only(DEFAULT_READ_GRANT_TTL_S)
                                 resolved = "allow_once"
                             else:
@@ -316,8 +366,9 @@ class AcpTasks:
                 await asyncio.sleep(0.5)
         finally:
             with suppress(sqlite3.Error):
-                store.drop_control(session.context_id)
-                store.mark_session_closed(session.context_id, session.result.state)
+                if controls_store is not None:
+                    controls_store.drop_control(session.context_id)
+                meta_store.mark_session_closed(session.context_id, session.result.state)
 
     def get(self, agent: str, task_id: str) -> A2AResult:
         item = self.history.get(task_id)
@@ -352,7 +403,7 @@ class AcpTasks:
                 raise ValueError("Use task_id only for a pending allow_once, allow_read_10m, or reject_once decision")
             resolved = message
             if message == "allow_read_10m":
-                if not is_safe_read_only(session.permission_title):
+                if not is_safe_read_only(session.permission_title, kind=session.permission_kind):
                     raise ValueError("allow_read_10m is only allowed for safe read-only actions")
                 session.grants.grant_read_only(DEFAULT_READ_GRANT_TTL_S)
                 resolved = "allow_once"
@@ -377,7 +428,7 @@ class AcpTasks:
                 self.sessions[session.context_id] = session
                 session.dashboard_controls = self.store is not None
                 session.runner = asyncio.create_task(session.run())
-                if self.store:
+                if self.metadata_store:
                     monitor = asyncio.create_task(self.monitor(session))
                     self.monitors.add(monitor)
                     monitor.add_done_callback(self.monitors.discard)

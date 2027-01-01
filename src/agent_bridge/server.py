@@ -75,7 +75,7 @@ class Workflow:
 def build_server(registry: AgentRegistry, activity: ActivityLog | None = None) -> MCPServer:
     activity = activity if activity is not None else ActivityLog()
     controls = os.environ.get("AGENT_BRIDGE_ACP_CONTROLS") == "1"
-    acp = AcpTasks(activity.store if controls else None)
+    acp = AcpTasks(activity.store if controls else None, metadata_store=activity.store)
     paused: dict[str, Workflow] = {}
 
     @asynccontextmanager
