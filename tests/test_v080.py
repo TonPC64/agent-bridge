@@ -79,7 +79,7 @@ async def test_list_agents_includes_bridge_version():
     result = await server.call_tool("a2a_list_agents", {})
     payload = json.loads(result.content[0].text)
     assert payload["version"] == _bridge_version()
-    assert payload["version"] == "0.8.0"
+    assert payload["version"] != "unknown"
 
 
 async def test_manage_sessions_reset_reports_previous_task_id(monkeypatch):
