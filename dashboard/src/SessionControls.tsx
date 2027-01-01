@@ -21,12 +21,19 @@ interface PersistedSession {
   live: number;
 }
 
+interface PausedWorkflow {
+  workflow_id: string;
+  updated_at: number;
+}
+
 const endpoint = "/api/acp/sessions";
 const historyEndpoint = "/api/acp/sessions/history";
+const workflowsEndpoint = "/api/workflows";
 
 export function SessionControls() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [history, setHistory] = useState<PersistedSession[]>([]);
+  const [workflows, setWorkflows] = useState<PausedWorkflow[]>([]);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
   const [sending, setSending] = useState("");
@@ -40,10 +47,17 @@ export function SessionControls() {
         if (!response.ok) throw new Error();
         const data = await response.json();
         setSessions(data.sessions ?? []);
-        const historyResp = await fetch(historyEndpoint, { signal: controller.signal, cache: "no-store" }).catch(() => null);
+        const [historyResp, wfResp] = await Promise.all([
+          fetch(historyEndpoint, { signal: controller.signal, cache: "no-store" }).catch(() => null),
+          fetch(workflowsEndpoint, { signal: controller.signal, cache: "no-store" }).catch(() => null),
+        ]);
         if (historyResp?.ok) {
           const histData = await historyResp.json();
           setHistory(Array.isArray(histData.history) ? histData.history : []);
+        }
+        if (wfResp?.ok) {
+          const wfData = await wfResp.json();
+          setWorkflows(Array.isArray(wfData.workflows) ? wfData.workflows : []);
         }
         setOffline(false);
       } catch {
@@ -77,7 +91,7 @@ export function SessionControls() {
   const liveIds = new Set(sessions.map((s) => s.context_id));
   const recent = history.filter((item) => !item.live && !liveIds.has(item.context_id));
 
-  if (!sessions.length && !recent.length && !offline && !error) return null;
+  if (!sessions.length && !recent.length && !workflows.length && !offline && !error) return null;
   return <section className="glass-panel" aria-label="ACP sessions">
     <div className="section-heading"><h2>ACP sessions</h2><span className="item-count">{sessions.length} open</span></div>
     {(offline || error) && <p className="error" role="alert">{offline ? "Session updates unavailable. Check your login." : error}</p>}
@@ -104,6 +118,15 @@ export function SessionControls() {
         </fieldset>
       </article>;
     })}
+    {workflows.length > 0 && <details className="recent-sessions">
+      <summary>Paused workflows ({workflows.length})</summary>
+      {workflows.slice(0, 10).map((wf) => <article key={wf.workflow_id} className="session-row" aria-label="Paused workflow">
+        <div>
+          <h3>Workflow <code>{wf.workflow_id.slice(0, 12)}</code></h3>
+          <small>Updated {new Date(wf.updated_at * 1000).toLocaleString()}</small>
+        </div>
+      </article>)}
+    </details>}
     {recent.length > 0 && <details className="recent-sessions">
       <summary>Recent persisted sessions ({recent.length})</summary>
       {recent.slice(0, 10).map((item) => <article key={item.context_id} className="session-row" aria-label={`${item.agent} previous session`}>

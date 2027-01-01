@@ -45,6 +45,7 @@ class AgentEntry:
     description: str | None = None
     role_instructions: str | None = field(default=None, repr=False)
     permission_allowlist: tuple[str, ...] = ()
+    mcp_servers: tuple[dict, ...] = ()
 
     @property
     def is_acp(self) -> bool:
@@ -185,6 +186,12 @@ def parse_registry(path: Path, raw: dict) -> Registry:
         if allowlist and not url.startswith("acp://"):
             raise ConfigError(f'Agent "{name}" can only specify permission_allowlist with acp:// agents')
 
+        mcp_servers = spec.get("mcp_servers", [])
+        if not isinstance(mcp_servers, list) or not all(isinstance(item, dict) for item in mcp_servers):
+            raise ConfigError(f'Agent "{name}" mcp_servers must be a list of objects')
+        if mcp_servers and not url.startswith("acp://"):
+            raise ConfigError(f'Agent "{name}" can only specify mcp_servers with acp:// agents')
+
         agents[name] = AgentEntry(
             name=name,
             url=url.rstrip("/"),
@@ -200,6 +207,7 @@ def parse_registry(path: Path, raw: dict) -> Registry:
             description=description,
             role_instructions=role,
             permission_allowlist=tuple(item.strip() for item in allowlist),
+            mcp_servers=tuple(mcp_servers),
         )
 
     return Registry(path=path, agents=agents)

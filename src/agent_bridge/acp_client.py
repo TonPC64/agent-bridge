@@ -112,6 +112,7 @@ class Session:
         self.grants = SessionPermissionStore()
         self.dashboard_controls = False
         self.connection = None
+        self._conn = None
         self.session_id = None
         self.idle = False
         self.runner: asyncio.Task
@@ -126,6 +127,17 @@ class Session:
         self.result = A2AResult("working", "Starting turn…", uuid.uuid4().hex, self.context_id, False)
         self.ready.clear()
         self.pending.set()
+
+    async def reset(self) -> None:
+        """Start a fresh ACP session on the already-running subprocess without restarting it."""
+        if not self.idle or self._conn is None:
+            raise ValueError("Can only reset an idle ACP session")
+        fresh = await self._conn.new_session(cwd=self.cwd, mcp_servers=list(self.entry.mcp_servers))
+        self.session_id = fresh.session_id
+        self._reply_chunks = []
+        self.grants.revoke_all()
+        self.request_id = uuid.uuid4().hex
+        self.result = A2AResult("completed", "Session reset", uuid.uuid4().hex, self.context_id, True)
 
     def _reply_text(self) -> str:
         if len(self._reply_chunks) > 1:
@@ -222,6 +234,7 @@ class Session:
                 self, *self.command, cwd=self.cwd,
                 transport_kwargs={"stderr": asyncio.subprocess.PIPE, "limit": 4 * 1024 * 1024},
             ) as (conn, proc):
+                self._conn = conn
                 stderr_task = asyncio.create_task(self._drain_stderr(getattr(proc, "stderr", None)))
                 async with asyncio.timeout(60):
                     init = await conn.initialize(
@@ -232,7 +245,7 @@ class Session:
                     )
                     if init.protocol_version != 1:
                         raise ValueError("Unsupported ACP version")
-                    session = await conn.new_session(cwd=self.cwd, mcp_servers=[])
+                    session = await conn.new_session(cwd=self.cwd, mcp_servers=list(self.entry.mcp_servers))
                     self.session_id = session.session_id
 
                 while True:
@@ -274,6 +287,7 @@ class Session:
             suffix = f" Details: {detail}" if detail else ""
             await self.publish("failed", f"ACP error ({type(exc).__name__}). Check CLI login and workspace.{suffix}")
         finally:
+            self._conn = None
             if stderr_task is not None:
                 stderr_task.cancel()
                 with suppress(asyncio.CancelledError, Exception):

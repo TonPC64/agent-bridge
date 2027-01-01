@@ -130,12 +130,19 @@ function AgentCard({ agent, taskCount, onToggle, onEdit, onTry }: Actions & { ag
       </p>
       {active && agent.health && <p className="health-line">
         {agent.reachable ? (agent.protocol === "acp" ? "Local check" : "Card fetch") : "Check failed"} · {agent.health.latency_ms} ms
+        {agent.usd_per_million && ` · $${agent.usd_per_million.input}/$${agent.usd_per_million.output} /1M`}
+      </p>}
+      {active && !agent.health && agent.usd_per_million && <p className="health-line">
+        ${agent.usd_per_million.input}/${agent.usd_per_million.output} per 1M tokens
       </p>}
       {error && <p className="error" role="alert">{error}</p>}
       {detailsOpen && <DetailDialog title={`${agent.name} details`} closeLabel={`Close ${agent.name} details`} onClose={() => setDetailsOpen(false)}>
         <p>Status <span className={`badge ${!active ? "" : agent.reachable ? "badge-ok" : "badge-error"}`}>{!active ? "inactive" : agent.reachable ? "reachable" : "unreachable"}</span></p>
         {active && agent.health && <p className="form-note">
           {agent.protocol === "acp" ? "Local adapter and workspace check" : "A2A card request"} · {agent.health.latency_ms} ms · {new Date(agent.health.checked_at * 1000).toLocaleString()}
+        </p>}
+        {agent.usd_per_million && <p className="form-note">
+          Configured rate: ${agent.usd_per_million.input} input / ${agent.usd_per_million.output} output per 1M tokens
         </p>}
         <div className="bridge-actions">
           {onEdit && <button className="action" onClick={() => { setDetailsOpen(false); onEdit(agent); }}>Edit agent</button>}

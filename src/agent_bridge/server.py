@@ -389,15 +389,26 @@ def build_server(
         return {"group_id": group_id, "results": list(results)}
 
     @server.tool()
-    async def a2a_manage_sessions(close_context_id: str | None = None) -> dict:
-        """List this bridge's ACP sessions or close one by ID, canceling any active turn.
+    async def a2a_manage_sessions(
+        close_context_id: str | None = None,
+        reset_context_id: str | None = None,
+    ) -> dict:
+        """List this bridge's ACP sessions, close one by ID, or reset an idle session
+        without restarting its subprocess.
         To resume an idle session use a2a_send_message with its agent and context_id.
         """
+        if close_context_id is not None and reset_context_id is not None:
+            raise ValueError("Specify only one of close_context_id or reset_context_id")
         if close_context_id is not None:
             session = acp.sessions.get(close_context_id)
             if session is None:
                 raise ValueError("Unknown ACP context")
             await session.close()
+        elif reset_context_id is not None:
+            session = acp.sessions.get(reset_context_id)
+            if session is None:
+                raise ValueError("Unknown ACP context")
+            await session.reset()
         return {"sessions": [
             {"agent": s.entry.name, "context_id": s.context_id, "task_id": s.result.task_id,
              "state": "idle" if s.idle else s.result.state}
@@ -553,6 +564,42 @@ def build_server(
         )
 
     server._lowlevel_server.add_request_handler("server/discover", types.RequestParams, discover)
+
+    async def mcp_tasks_get(_ctx, params: dict | types.RequestParams | None) -> dict:
+        raw = params if isinstance(params, dict) else (params.model_dump() if params is not None else {})
+        task_id = str(raw.get("taskId") or raw.get("task_id") or "").strip()
+        if not task_id:
+            raise ValueError("Missing taskId")
+        item = acp.history.get(task_id)
+        if item is not None:
+            agent_name, res = item
+            return {"taskId": task_id, "agent": agent_name, "text": res.text, **map_a2a_state_to_mcp(res.state)}
+        if activity.store is not None:
+            entry = activity.store.get(task_id)
+            if entry is not None:
+                return {
+                    "taskId": task_id,
+                    "agent": entry.get("agent"),
+                    "text": entry.get("text", ""),
+                    **map_a2a_state_to_mcp(str(entry.get("state", "failed"))),
+                }
+        raise ValueError(f"Unknown taskId: {task_id}")
+
+    async def mcp_tasks_cancel(_ctx, params: dict | types.RequestParams | None) -> dict:
+        raw = params if isinstance(params, dict) else (params.model_dump() if params is not None else {})
+        task_id = str(raw.get("taskId") or raw.get("task_id") or "").strip()
+        if not task_id:
+            raise ValueError("Missing taskId")
+        item = acp.history.get(task_id)
+        if item is None:
+            raise ValueError(f"Unknown or non-cancelable taskId: {task_id}")
+        agent_name, _ = item
+        res = await acp.cancel(agent_name, task_id)
+        return {"taskId": task_id, "agent": agent_name, **map_a2a_state_to_mcp(res.state)}
+
+    if mcp_tasks_enabled():
+        server._lowlevel_server.add_request_handler("tasks/get", dict, mcp_tasks_get)
+        server._lowlevel_server.add_request_handler("tasks/cancel", dict, mcp_tasks_cancel)
 
     return server
 

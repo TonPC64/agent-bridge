@@ -65,6 +65,8 @@ def resolved_agent_summary(item: ResolvedAgent) -> dict:
         summary["project"] = item.entry.project
     if item.entry.capabilities:
         summary["capabilities"] = list(item.entry.capabilities)
+    if item.entry.usd_per_million:
+        summary["usd_per_million"] = dict(item.entry.usd_per_million)
     if item.entry.provider:
         summary["provider"] = item.entry.provider
     if item.card is not None:

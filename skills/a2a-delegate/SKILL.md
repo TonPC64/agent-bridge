@@ -52,18 +52,18 @@ If `agent-bridge` is unavailable or `a2a_list_agents` returns no `enabled: true`
 - `a2a_cancel_task(agent, task_id)` — Cancel a running task that is no longer needed.
 - `a2a_route_message(capability, message, project?, timeout_s=60, prefer="cost", max_usd_per_million?)` — Start a new task on a matching configured agent sorted by `cost` or `latency`, with optional spend cap.
 - `a2a_broadcast(agents, message, timeout_s=60)` — Send the same prompt concurrently to **2–8 unique agents**. Partial failures are isolated per agent and all tasks share a `group_id` for side-by-side comparison on the dashboard. Optionally cap fan-out concurrency with `AGENT_BRIDGE_MAX_CONCURRENCY`.
-- `a2a_manage_sessions(close_context_id?)` — List this bridge's ACP sessions or close one. Resume an idle session with `a2a_send_message` and its `context_id`. Lightweight ACP session metadata persists in SQLite (`/api/acp/sessions/history`).
-- `a2a_run_workflow(agents?, message?, workflow_id?, timeout_s=60, synthesizer?)` — Share the goal and previous reply with each trusted participant in order, or pass `synthesizer` to fan out concurrently and synthesize replies. Paused workflows persist in SQLite when `AGENT_BRIDGE_DASHBOARD=1`.
+- `a2a_manage_sessions(close_context_id?, reset_context_id?)` — List this bridge's ACP sessions, close one, or reset an idle session without restarting its subprocess. Resume an idle session with `a2a_send_message` and its `context_id`. Trusted ACP entries also support optional `mcp_servers` passthrough. Lightweight ACP session metadata persists in SQLite (`/api/acp/sessions/history`).
+- `a2a_run_workflow(agents?, message?, workflow_id?, timeout_s=60, synthesizer?)` — Share the goal and previous reply with each trusted participant in order, or pass `synthesizer` to fan out concurrently and synthesize replies. Paused workflows persist in SQLite when `AGENT_BRIDGE_DASHBOARD=1` (visible at `/api/workflows`).
 - `a2a_add_agent(name, url, headers?, persist=true)` — Register a new A2A agent by base URL (verifies its agent card first; rejects unsafe schemes and cloud metadata endpoints; supports `${ENV_VAR}` header interpolation in config).
 
 ## Related CLI, Security & Dashboard Features
 
 - **CLI onboarding & diagnostics:** `agent-bridge doctor`, `agent-bridge init`, `agent-bridge --help`, `agent-bridge --version`.
-- **Dashboard observability:** Per-task `duration_ms`, `tool_calls`, `token_delta`, and `group_id` side-by-side view for `a2a_broadcast`. Set `AGENT_BRIDGE_DASHBOARD=1` on bridge processes whose activity should appear in the dashboard.
+- **Dashboard observability:** Per-task `duration_ms`, `tool_calls`, `token_delta`, configured cost-rate badges, paused workflows (`/api/workflows`), and `group_id` side-by-side view for `a2a_broadcast`. Set `AGENT_BRIDGE_DASHBOARD=1` on bridge processes whose activity should appear in the dashboard.
 - **Permission grants (ACP):** Dashboard supports `Allow once`, `Reject once`, session-scoped TTL read-only grants (`Allow read (10m)`), and `Revoke grants`.
 - **Security & redaction:** `${ENV_VAR}` header interpolation in `agents.json`, opt-in `AGENT_BRIDGE_REDACT=1` masking on dashboard REST/SSE outputs, and opt-in `AGENT_BRIDGE_DASHBOARD_LOCAL_ORIGINS` (loopback `localhost`/`*.localhost` only, token required, proxy headers rejected).
 - **Shared HTTP MCP transport:** Optional `AGENT_BRIDGE_TRANSPORT=http` (default `stdio`) on `127.0.0.1:9200/mcp`; non-loopback binds require `AGENT_BRIDGE_MCP_TOKEN` or named `AGENT_BRIDGE_MCP_TOKENS`. Optional `AGENT_BRIDGE_MCP_RATE_LIMIT` caps requests per minute per client/IP.
-- **Output cap, artifacts, tasks & tracing:** `AGENT_BRIDGE_MAX_OUTPUT_CHARS` (default `200000`, `0` disables), `AGENT_BRIDGE_ARTIFACT_DIR`, opt-in `AGENT_BRIDGE_MCP_TASKS=1` (`io.modelcontextprotocol/tasks` mapping), and opt-in `AGENT_BRIDGE_OTEL=1` (OpenTelemetry spans).
+- **Output cap, artifacts, tasks & tracing:** `AGENT_BRIDGE_MAX_OUTPUT_CHARS` (default `200000`, `0` disables), `AGENT_BRIDGE_ARTIFACT_DIR`, opt-in `AGENT_BRIDGE_MCP_TASKS=1` (`io.modelcontextprotocol/tasks` mapping + `tasks/get` and `tasks/cancel` handlers), and opt-in `AGENT_BRIDGE_OTEL=1` (OpenTelemetry spans).
 - **Copilot A2A fast mode:** Optional `COPILOT_DISABLE_BUILTIN_MCPS=1` on `examples/run_copilot_main_dev.py` skips built-in GitHub MCP startup and tool schemas for lower latency and fewer input tokens.
 
 ## Procedure
